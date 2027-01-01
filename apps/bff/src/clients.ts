@@ -50,7 +50,7 @@ async function requestJson<T>(
 
 export interface ListQuery {
   status?: string;
-  category?: string;
+  track?: string;
   q?: string;
   cursor?: string;
   limit: number;
@@ -73,13 +73,13 @@ export class DomainApiClient {
   }
 
   private headers(
-    merchantId: string,
+    workspaceId: string,
     context: CallContext,
     idempotencyKey?: string,
   ): Record<string, string> {
     return {
       ...JSON_HEADERS,
-      'x-merchant-id': merchantId,
+      'x-workspace-id': workspaceId,
       'x-actor': context.actor,
       'x-request-id': context.requestId,
       ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
@@ -87,47 +87,47 @@ export class DomainApiClient {
   }
 
   async list<T>(
-    merchantId: string,
+    workspaceId: string,
     query: ListQuery,
     context: CallContext,
     timeoutMs = 5_000,
   ): Promise<T> {
     const { data } = await requestJson<T>(
       this.fetchImpl,
-      this.url('/api/v1/campaigns', { ...query, limit: String(query.limit) }),
-      { method: 'GET', headers: this.headers(merchantId, context) },
+      this.url('/api/v1/sessions', { ...query, limit: String(query.limit) }),
+      { method: 'GET', headers: this.headers(workspaceId, context) },
       timeoutMs,
     );
     return data;
   }
 
-  async summary<T>(merchantId: string, context: CallContext, timeoutMs = 5_000): Promise<T> {
+  async summary<T>(workspaceId: string, context: CallContext, timeoutMs = 5_000): Promise<T> {
     const { data } = await requestJson<T>(
       this.fetchImpl,
-      this.url('/api/v1/campaigns/summary'),
-      { method: 'GET', headers: this.headers(merchantId, context) },
+      this.url('/api/v1/sessions/summary'),
+      { method: 'GET', headers: this.headers(workspaceId, context) },
       timeoutMs,
     );
     return data;
   }
 
   async detail<T>(
-    merchantId: string,
+    workspaceId: string,
     id: string,
     context: CallContext,
     timeoutMs = 5_000,
   ): Promise<T> {
     const { data } = await requestJson<T>(
       this.fetchImpl,
-      this.url(`/api/v1/campaigns/${encodeURIComponent(id)}`),
-      { method: 'GET', headers: this.headers(merchantId, context) },
+      this.url(`/api/v1/sessions/${encodeURIComponent(id)}`),
+      { method: 'GET', headers: this.headers(workspaceId, context) },
       timeoutMs,
     );
     return data;
   }
 
   async create<T>(
-    merchantId: string,
+    workspaceId: string,
     body: unknown,
     context: CallContext,
     idempotencyKey?: string,
@@ -135,10 +135,10 @@ export class DomainApiClient {
   ): Promise<{ data: T; replayed: boolean }> {
     const { data, response } = await requestJson<T>(
       this.fetchImpl,
-      this.url('/api/v1/campaigns'),
+      this.url('/api/v1/sessions'),
       {
         method: 'POST',
-        headers: this.headers(merchantId, context, idempotencyKey),
+        headers: this.headers(workspaceId, context, idempotencyKey),
         body: JSON.stringify(body),
       },
       timeoutMs,
@@ -147,7 +147,7 @@ export class DomainApiClient {
   }
 
   async patch<T>(
-    merchantId: string,
+    workspaceId: string,
     id: string,
     body: unknown,
     context: CallContext,
@@ -155,10 +155,10 @@ export class DomainApiClient {
   ): Promise<T> {
     const { data } = await requestJson<T>(
       this.fetchImpl,
-      this.url(`/api/v1/campaigns/${encodeURIComponent(id)}`),
+      this.url(`/api/v1/sessions/${encodeURIComponent(id)}`),
       {
         method: 'PATCH',
-        headers: this.headers(merchantId, context),
+        headers: this.headers(workspaceId, context),
         body: JSON.stringify(body),
       },
       timeoutMs,
@@ -167,7 +167,7 @@ export class DomainApiClient {
   }
 
   async action<T>(
-    merchantId: string,
+    workspaceId: string,
     id: string,
     action: string,
     context: CallContext,
@@ -175,10 +175,10 @@ export class DomainApiClient {
   ): Promise<T> {
     const { data } = await requestJson<T>(
       this.fetchImpl,
-      this.url(`/api/v1/campaigns/${encodeURIComponent(id)}/actions`),
+      this.url(`/api/v1/sessions/${encodeURIComponent(id)}/actions`),
       {
         method: 'POST',
-        headers: this.headers(merchantId, context),
+        headers: this.headers(workspaceId, context),
         body: JSON.stringify({ action }),
       },
       timeoutMs,
@@ -187,15 +187,15 @@ export class DomainApiClient {
   }
 }
 
-export interface CatalogMerchantPayload {
+export interface CatalogWorkspacePayload {
   id: string;
   name: string;
   tagline: string;
   initials: string;
   accent: string;
   operator: { name: string; role: string };
-  categories: string[];
-  categoryDetails: Array<{ id: string; label: string; description: string; accent: string }>;
+  tracks: string[];
+  trackDetails: Array<{ id: string; label: string; description: string; accent: string }>;
 }
 
 export class CatalogClient {
@@ -204,21 +204,21 @@ export class CatalogClient {
     private readonly fetchImpl: FetchLike = fetch,
   ) {}
 
-  async getMerchants(
+  async getWorkspaces(
     timeoutMs = 1_500,
   ): Promise<
     Array<{ id: string; name: string; tagline: string; initials: string; accent: string }>
   > {
     const { data } = await requestJson<{
-      merchants: Array<{
+      workspaces: Array<{
         id: string;
         name: string;
         tagline: string;
         initials: string;
         accent: string;
       }>;
-    }>(this.fetchImpl, `${this.baseUrl}/catalog/merchants`, { method: 'GET' }, timeoutMs);
-    if (!data || !Array.isArray(data.merchants)) {
+    }>(this.fetchImpl, `${this.baseUrl}/catalog/workspaces`, { method: 'GET' }, timeoutMs);
+    if (!data || !Array.isArray(data.workspaces)) {
       throw problem(
         502,
         PROBLEM_TYPES.upstreamUnavailable,
@@ -226,17 +226,17 @@ export class CatalogClient {
         'The catalog service responded with an unexpected payload.',
       );
     }
-    return data.merchants;
+    return data.workspaces;
   }
 
-  async getMerchant(merchantId: string, timeoutMs = 1_500): Promise<CatalogMerchantPayload> {
-    const { data } = await requestJson<{ merchant: CatalogMerchantPayload }>(
+  async getWorkspace(workspaceId: string, timeoutMs = 1_500): Promise<CatalogWorkspacePayload> {
+    const { data } = await requestJson<{ workspace: CatalogWorkspacePayload }>(
       this.fetchImpl,
-      `${this.baseUrl}/catalog/merchants/${encodeURIComponent(merchantId)}`,
+      `${this.baseUrl}/catalog/workspaces/${encodeURIComponent(workspaceId)}`,
       { method: 'GET' },
       timeoutMs,
     );
-    if (!data || !data.merchant || !Array.isArray(data.merchant.categoryDetails)) {
+    if (!data || !data.workspace || !Array.isArray(data.workspace.trackDetails)) {
       throw problem(
         502,
         PROBLEM_TYPES.upstreamUnavailable,
@@ -244,6 +244,6 @@ export class CatalogClient {
         'The catalog service responded with an unexpected payload.',
       );
     }
-    return data.merchant;
+    return data.workspace;
   }
 }

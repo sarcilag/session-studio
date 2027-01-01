@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { STATUS_LABELS } from '@mcp/shared';
-import { CategoryChip, DiscountChip, StatusBadge } from './Badge';
+import { CapacityChip, StatusBadge, TrackChip } from './Badge';
 
 describe('StatusBadge', () => {
   it('renders the human label for every status', () => {
@@ -13,19 +13,19 @@ describe('StatusBadge', () => {
   });
 });
 
-describe('CategoryChip and DiscountChip', () => {
-  it('renders category labels and discount text', () => {
+describe('TrackChip and CapacityChip', () => {
+  it('renders track labels and seat capacity text', () => {
     render(
       <div>
-        <CategoryChip
-          category={{ id: 'home', label: 'Home & Living', description: 'x', accent: '#2dd4bf' }}
+        <TrackChip
+          track={{ id: 'data', label: 'Data & AI', description: 'x', accent: '#818cf8' }}
         />
-        <DiscountChip type="percentage" value={20} />
-        <DiscountChip type="fixed" value={1000} />
+        <CapacityChip capacity={25} />
+        <CapacityChip capacity={1} />
       </div>,
     );
-    expect(screen.getByText('Home & Living')).toBeInTheDocument();
-    expect(screen.getByText('20% off')).toBeInTheDocument();
-    expect(screen.getByText('$10.00 off')).toBeInTheDocument();
+    expect(screen.getByText('Data & AI')).toBeInTheDocument();
+    expect(screen.getByText('25 seats')).toBeInTheDocument();
+    expect(screen.getByText('1 seat')).toBeInTheDocument();
   });
 });

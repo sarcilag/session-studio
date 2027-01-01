@@ -5,24 +5,24 @@ import type { PGlite } from '@electric-sql/pglite';
 import type { ZodType } from 'zod';
 import {
   PROBLEM_TYPES,
-  campaignActionRequestSchema,
-  campaignFieldsSchema,
-  createCampaignRequestSchema,
-  isMerchantId,
-  listCampaignsQuerySchema,
-  refineCampaignIssues,
-  type Campaign,
-  type CampaignAction,
-  type CampaignDetailResponse,
-  type CampaignFields,
-  type CampaignListResponse,
-  type CampaignMutationResponse,
-  type CampaignSummary,
+  sessionActionRequestSchema,
+  sessionFieldsSchema,
+  createSessionRequestSchema,
+  isWorkspaceId,
+  listSessionsQuerySchema,
+  refineSessionIssues,
+  type Session,
+  type SessionAction,
+  type SessionDetailResponse,
+  type SessionFields,
+  type SessionListResponse,
+  type SessionMutationResponse,
+  type SessionSummary,
   type ProblemDetails,
 } from '@mcp/shared';
-import { assertEditableDraft, needsOverlapCheck, planTransition } from './domain/campaignRules';
+import { assertEditableDraft, needsOverlapCheck, planTransition } from './domain/sessionRules';
 import { ApiProblem, problem, validationProblem } from './errors';
-import { CampaignRepository, type CampaignDraftFields } from './repository';
+import { SessionRepository, type SessionDraftFields } from './repository';
 import type { Db } from './db';
 
 export interface ApiLogger {
@@ -66,11 +66,11 @@ function parseWith<T>(schema: ZodType<T>, value: unknown): T {
 }
 
 /**
- * Campaign payloads combine regular field errors with cross-field rules. Zod
+ * Session payloads combine regular field errors with cross-field rules. Zod
  * skips object refinements when a field is already invalid, so we merge the
  * cross-field issues ourselves to report every problem in one response.
  */
-function parseCampaignPayload<T>(schema: ZodType<T>, body: unknown): T {
+function parseSessionPayload<T>(schema: ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body);
   if (result.success) return result.data;
 
@@ -82,7 +82,7 @@ function parseCampaignPayload<T>(schema: ZodType<T>, body: unknown): T {
       ? (body as Record<string, unknown>)
       : {};
   const seen = new Set(result.error.issues.map((issue) => issue.path.map(String).join('.')));
-  for (const extra of refineCampaignIssues(raw)) {
+  for (const extra of refineSessionIssues(raw)) {
     const key = extra.path.map(String).join('.');
     if (!seen.has(key)) {
       issues.push({ path: extra.path, message: extra.message, code: 'custom' });
@@ -91,25 +91,25 @@ function parseCampaignPayload<T>(schema: ZodType<T>, body: unknown): T {
   throw validationProblem(issues);
 }
 
-function requireMerchantId(req: Request): string {
-  const merchantId = req.header('x-merchant-id')?.trim();
-  if (!merchantId) {
+function requireWorkspaceId(req: Request): string {
+  const workspaceId = req.header('x-workspace-id')?.trim();
+  if (!workspaceId) {
     throw problem(
       400,
       PROBLEM_TYPES.badRequest,
-      'Missing merchant context',
-      'The X-Merchant-Id header is required for this endpoint.',
+      'Missing workspace context',
+      'The X-Workspace-Id header is required for this endpoint.',
     );
   }
-  if (!isMerchantId(merchantId)) {
+  if (!isWorkspaceId(workspaceId)) {
     throw problem(
       400,
       PROBLEM_TYPES.badRequest,
-      'Unknown merchant',
-      `Merchant "${merchantId}" is not part of this demo workspace.`,
+      'Unknown workspace',
+      `Workspace "${workspaceId}" is not part of this demo.`,
     );
   }
-  return merchantId;
+  return workspaceId;
 }
 
 function requireActor(req: Request): string {
@@ -117,62 +117,53 @@ function requireActor(req: Request): string {
   return actor ? actor.slice(0, ACTOR_MAX_LENGTH) : 'Demo operator';
 }
 
-function requireCampaign(campaign: Campaign | null, merchantId: string): Campaign {
-  if (!campaign || campaign.merchantId !== merchantId) {
+function requireSession(session: Session | null, workspaceId: string): Session {
+  if (!session || session.workspaceId !== workspaceId) {
     throw problem(
       404,
       PROBLEM_TYPES.notFound,
-      'Campaign not found',
-      'The campaign does not exist or is not available in this workspace.',
+      'Session not found',
+      'The session does not exist or is not available in this workspace.',
     );
   }
-  return campaign;
+  return session;
 }
 
-function changedFields(previous: Campaign, next: Campaign): string[] {
+function changedFields(previous: Session, next: Session): string[] {
   const fields: Array<
-    keyof Pick<
-      Campaign,
-      | 'title'
-      | 'description'
-      | 'category'
-      | 'discountType'
-      | 'discountValue'
-      | 'startsAt'
-      | 'endsAt'
-    >
-  > = ['title', 'description', 'category', 'discountType', 'discountValue', 'startsAt', 'endsAt'];
+    keyof Pick<Session, 'title' | 'description' | 'track' | 'capacity' | 'startsAt' | 'endsAt'>
+  > = ['title', 'description', 'track', 'capacity', 'startsAt', 'endsAt'];
   return fields.filter((field) => previous[field] !== next[field]);
 }
 
-async function transitionCampaign(
-  repo: CampaignRepository,
+async function transitionSession(
+  repo: SessionRepository,
   tx: Db,
-  input: { campaign: Campaign; action: CampaignAction; actor: string; now: Date },
-): Promise<Campaign> {
-  const { campaign, action, actor, now } = input;
-  const plan = planTransition(campaign, action, now);
+  input: { session: Session; action: SessionAction; actor: string; now: Date },
+): Promise<Session> {
+  const { session, action, actor, now } = input;
+  const plan = planTransition(session, action, now);
 
   if (needsOverlapCheck(action)) {
     const conflict = await repo.findOverlapping(
       tx,
-      campaign.merchantId,
-      campaign.category,
-      campaign.startsAt,
-      campaign.endsAt,
-      campaign.id,
+      session.workspaceId,
+      session.track,
+      session.startsAt,
+      session.endsAt,
+      session.id,
     );
     if (conflict) {
       throw problem(
         409,
         PROBLEM_TYPES.overlapConflict,
-        'Campaign overlaps another campaign',
-        `"${campaign.title}" overlaps with "${conflict.title}" in the same category (${conflict.startsAt.slice(0, 10)} to ${conflict.endsAt.slice(0, 10)}). Two scheduled or live campaigns cannot target the same category on overlapping dates.`,
+        'Session overlaps another session',
+        `"${session.title}" overlaps with "${conflict.title}" in the same track (${conflict.startsAt.slice(0, 10)} to ${conflict.endsAt.slice(0, 10)}). Two scheduled or live sessions cannot target the same track on overlapping dates.`,
       );
     }
   }
 
-  const updated = await repo.updateStatus(tx, campaign.id, campaign.status, {
+  const updated = await repo.updateStatus(tx, session.id, session.status, {
     status: plan.toStatus,
     endedAt: plan.endedAt ?? null,
     updatedAt: now.toISOString(),
@@ -181,15 +172,15 @@ async function transitionCampaign(
     throw problem(
       409,
       PROBLEM_TYPES.stateConflict,
-      'Campaign changed concurrently',
-      'The campaign was updated by someone else. Reload it and try again.',
+      'Session changed concurrently',
+      'The session was updated by someone else. Reload it and try again.',
     );
   }
 
   await repo.insertEvent(tx, {
-    campaignId: updated.id,
+    sessionId: updated.id,
     type: plan.eventType,
-    fromStatus: campaign.status,
+    fromStatus: session.status,
     toStatus: plan.toStatus,
     actor,
     note: plan.note ?? null,
@@ -223,7 +214,7 @@ function bodyParserError(error: unknown): ApiProblem | null {
 export function createApiApp(options: CreateApiAppOptions): Express {
   const { db, logger } = options;
   const now = options.now ?? (() => new Date());
-  const repo = new CampaignRepository(db);
+  const repo = new SessionRepository(db);
   const app = express();
 
   app.disable('x-powered-by');
@@ -260,44 +251,44 @@ export function createApiApp(options: CreateApiAppOptions): Express {
     res.json({ status: 'ok', service: 'api' });
   });
 
-  app.get('/api/v1/campaigns/summary', async (req, res) => {
-    const merchantId = requireMerchantId(req);
+  app.get('/api/v1/sessions/summary', async (req, res) => {
+    const workspaceId = requireWorkspaceId(req);
     const nowIso = now().toISOString();
-    const summary: CampaignSummary = await repo.transaction(async (tx) => {
+    const summary: SessionSummary = await repo.transaction(async (tx) => {
       await repo.reconcile(tx, nowIso);
-      return repo.summary(merchantId, tx);
+      return repo.summary(workspaceId, tx);
     });
     res.json(summary);
   });
 
-  app.get('/api/v1/campaigns', async (req, res) => {
-    const merchantId = requireMerchantId(req);
-    const query = parseWith(listCampaignsQuerySchema, { ...req.query });
+  app.get('/api/v1/sessions', async (req, res) => {
+    const workspaceId = requireWorkspaceId(req);
+    const query = parseWith(listSessionsQuerySchema, { ...req.query });
     const nowIso = now().toISOString();
-    const result: CampaignListResponse = await repo.transaction(async (tx) => {
+    const result: SessionListResponse = await repo.transaction(async (tx) => {
       await repo.reconcile(tx, nowIso);
-      return repo.list(merchantId, query, tx);
+      return repo.list(workspaceId, query, tx);
     });
     res.json(result);
   });
 
-  app.get('/api/v1/campaigns/:id', async (req, res) => {
-    const merchantId = requireMerchantId(req);
+  app.get('/api/v1/sessions/:id', async (req, res) => {
+    const workspaceId = requireWorkspaceId(req);
     const id = String(req.params.id ?? '');
     const nowIso = now().toISOString();
-    const detail: CampaignDetailResponse = await repo.transaction(async (tx) => {
+    const detail: SessionDetailResponse = await repo.transaction(async (tx) => {
       await repo.reconcile(tx, nowIso);
-      const campaign = requireCampaign(await repo.findById(tx, id), merchantId);
-      const events = await repo.listEvents(tx, campaign.id);
-      return { campaign, events };
+      const session = requireSession(await repo.findById(tx, id), workspaceId);
+      const events = await repo.listEvents(tx, session.id);
+      return { session, events };
     });
     res.json(detail);
   });
 
-  app.post('/api/v1/campaigns', async (req, res) => {
-    const merchantId = requireMerchantId(req);
+  app.post('/api/v1/sessions', async (req, res) => {
+    const workspaceId = requireWorkspaceId(req);
     const actor = requireActor(req);
-    const input = parseCampaignPayload(createCampaignRequestSchema, req.body);
+    const input = parseSessionPayload(createSessionRequestSchema, req.body);
 
     const rawKey = req.header('idempotency-key')?.trim();
     const idempotencyKey = rawKey && rawKey.length > 0 ? rawKey : null;
@@ -318,39 +309,38 @@ export function createApiApp(options: CreateApiAppOptions): Express {
 
     const outcome = await repo.transaction(async (tx) => {
       if (idempotencyKey) {
-        const existing = await repo.getIdempotency(tx, merchantId, idempotencyKey);
+        const existing = await repo.getIdempotency(tx, workspaceId, idempotencyKey);
         if (existing) {
           if (existing.requestHash !== requestHash) {
             throw problem(
               409,
               PROBLEM_TYPES.idempotencyConflict,
               'Idempotency key reused with a different request',
-              'This Idempotency-Key was already used with a different request payload. Use a new key for a new campaign.',
+              'This Idempotency-Key was already used with a different request payload. Use a new key for a new session.',
             );
           }
-          return { replayed: true, body: existing.responseJson as CampaignMutationResponse };
+          return { replayed: true, body: existing.responseJson as SessionMutationResponse };
         }
       }
 
       await repo.reconcile(tx, nowIso);
 
-      const fields: CampaignDraftFields = {
+      const fields: SessionDraftFields = {
         title: input.title,
         description: input.description ?? null,
-        category: input.category,
-        discountType: input.discountType,
-        discountValue: input.discountValue,
+        track: input.track,
+        capacity: input.capacity,
         startsAt: input.startsAt,
         endsAt: input.endsAt,
       };
 
-      let campaign = await repo.insertCampaign(tx, {
+      let session = await repo.insertSession(tx, {
         ...fields,
-        merchantId,
+        workspaceId,
         createdAt: nowIso,
       });
       await repo.insertEvent(tx, {
-        campaignId: campaign.id,
+        sessionId: session.id,
         type: 'created',
         fromStatus: null,
         toStatus: 'draft',
@@ -360,31 +350,31 @@ export function createApiApp(options: CreateApiAppOptions): Express {
       });
 
       if (input.intent !== 'draft') {
-        const action: CampaignAction = input.intent === 'schedule' ? 'schedule' : 'publish';
-        campaign = await transitionCampaign(repo, tx, { campaign, action, actor, now: nowDate });
+        const action: SessionAction = input.intent === 'schedule' ? 'schedule' : 'publish';
+        session = await transitionSession(repo, tx, { session, action, actor, now: nowDate });
       }
 
-      const body: CampaignMutationResponse = { campaign };
+      const body: SessionMutationResponse = { session };
       if (idempotencyKey) {
-        await repo.saveIdempotency(tx, merchantId, idempotencyKey, requestHash, body, nowIso);
+        await repo.saveIdempotency(tx, workspaceId, idempotencyKey, requestHash, body, nowIso);
       }
       return { replayed: false, body };
     });
 
     if (outcome.replayed) res.setHeader('Idempotency-Replayed', 'true');
-    res.status(201).location(`/api/v1/campaigns/${outcome.body.campaign.id}`).json(outcome.body);
+    res.status(201).location(`/api/v1/sessions/${outcome.body.session.id}`).json(outcome.body);
   });
 
-  app.patch('/api/v1/campaigns/:id', async (req, res) => {
-    const merchantId = requireMerchantId(req);
+  app.patch('/api/v1/sessions/:id', async (req, res) => {
+    const workspaceId = requireWorkspaceId(req);
     const actor = requireActor(req);
     const id = String(req.params.id ?? '');
-    const fields = parseCampaignPayload(campaignFieldsSchema, req.body) as CampaignFields;
+    const fields = parseSessionPayload(sessionFieldsSchema, req.body) as SessionFields;
     const nowIso = now().toISOString();
 
-    const result: CampaignMutationResponse = await repo.transaction(async (tx) => {
+    const result: SessionMutationResponse = await repo.transaction(async (tx) => {
       await repo.reconcile(tx, nowIso);
-      const existing = requireCampaign(await repo.findById(tx, id), merchantId);
+      const existing = requireSession(await repo.findById(tx, id), workspaceId);
       assertEditableDraft(existing);
 
       const updated = await repo.updateDraft(
@@ -393,9 +383,8 @@ export function createApiApp(options: CreateApiAppOptions): Express {
         {
           title: fields.title,
           description: fields.description ?? null,
-          category: fields.category,
-          discountType: fields.discountType,
-          discountValue: fields.discountValue,
+          track: fields.track,
+          capacity: fields.capacity,
           startsAt: fields.startsAt,
           endsAt: fields.endsAt,
         },
@@ -405,14 +394,14 @@ export function createApiApp(options: CreateApiAppOptions): Express {
         throw problem(
           409,
           PROBLEM_TYPES.stateConflict,
-          'Campaign changed concurrently',
-          'The campaign was updated by someone else. Reload it and try again.',
+          'Session changed concurrently',
+          'The session was updated by someone else. Reload it and try again.',
         );
       }
 
       const changed = changedFields(existing, updated);
       await repo.insertEvent(tx, {
-        campaignId: updated.id,
+        sessionId: updated.id,
         type: 'updated',
         fromStatus: 'draft',
         toStatus: 'draft',
@@ -423,30 +412,30 @@ export function createApiApp(options: CreateApiAppOptions): Express {
             : 'Draft saved with no field changes',
         createdAt: nowIso,
       });
-      return { campaign: updated };
+      return { session: updated };
     });
 
     res.json(result);
   });
 
-  app.post('/api/v1/campaigns/:id/actions', async (req, res) => {
-    const merchantId = requireMerchantId(req);
+  app.post('/api/v1/sessions/:id/actions', async (req, res) => {
+    const workspaceId = requireWorkspaceId(req);
     const actor = requireActor(req);
     const id = String(req.params.id ?? '');
-    const body = parseWith(campaignActionRequestSchema, req.body);
+    const body = parseWith(sessionActionRequestSchema, req.body);
     const nowDate = now();
     const nowIso = nowDate.toISOString();
 
-    const result: CampaignMutationResponse = await repo.transaction(async (tx) => {
+    const result: SessionMutationResponse = await repo.transaction(async (tx) => {
       await repo.reconcile(tx, nowIso);
-      const existing = requireCampaign(await repo.findById(tx, id), merchantId);
-      const campaign = await transitionCampaign(repo, tx, {
-        campaign: existing,
+      const existing = requireSession(await repo.findById(tx, id), workspaceId);
+      const session = await transitionSession(repo, tx, {
+        session: existing,
         action: body.action,
         actor,
         now: nowDate,
       });
-      return { campaign };
+      return { session };
     });
 
     res.json(result);

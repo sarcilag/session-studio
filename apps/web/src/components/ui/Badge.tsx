@@ -1,9 +1,8 @@
-import type { CampaignStatus, CategoryInfoPayload, DiscountType } from '@mcp/shared';
+import type { SessionStatus, TrackInfoPayload } from '@mcp/shared';
 import { STATUS_LABELS } from '@mcp/shared';
 import { cx } from '@/lib/cx';
-import { formatDiscountLabel } from '@/lib/format';
 
-const STATUS_STYLES: Record<CampaignStatus, { pill: string; dot: string; pulse: boolean }> = {
+const STATUS_STYLES: Record<SessionStatus, { pill: string; dot: string; pulse: boolean }> = {
   draft: {
     pill: 'border-white/10 bg-white/[0.05] text-slate-200',
     dot: 'bg-slate-300',
@@ -31,7 +30,7 @@ const STATUS_STYLES: Record<CampaignStatus, { pill: string; dot: string; pulse: 
   },
 };
 
-export function StatusBadge({ status, className }: { status: CampaignStatus; className?: string }) {
+export function StatusBadge({ status, className }: { status: SessionStatus; className?: string }) {
   const style = STATUS_STYLES[status];
   return (
     <span
@@ -54,13 +53,7 @@ export function StatusBadge({ status, className }: { status: CampaignStatus; cla
   );
 }
 
-export function CategoryChip({
-  category,
-  className,
-}: {
-  category: CategoryInfoPayload;
-  className?: string;
-}) {
+export function TrackChip({ track, className }: { track: TrackInfoPayload; className?: string }) {
   return (
     <span
       className={cx(
@@ -70,23 +63,15 @@ export function CategoryChip({
     >
       <span
         className="h-1.5 w-1.5 rounded-full"
-        style={{ backgroundColor: category.accent }}
+        style={{ backgroundColor: track.accent }}
         aria-hidden="true"
       />
-      {category.label}
+      {track.label}
     </span>
   );
 }
 
-export function DiscountChip({
-  type,
-  value,
-  className,
-}: {
-  type: DiscountType;
-  value: number;
-  className?: string;
-}) {
+export function CapacityChip({ capacity, className }: { capacity: number; className?: string }) {
   return (
     <span
       className={cx(
@@ -94,7 +79,7 @@ export function DiscountChip({
         className,
       )}
     >
-      {formatDiscountLabel(type, value)}
+      {capacity} {capacity === 1 ? 'seat' : 'seats'}
     </span>
   );
 }

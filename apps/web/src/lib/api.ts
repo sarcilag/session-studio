@@ -32,7 +32,7 @@ function isProblemDetails(value: unknown): value is ProblemDetails {
 export interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PATCH';
   body?: unknown;
-  merchantId?: string | null;
+  workspaceId?: string | null;
   idempotencyKey?: string;
   signal?: AbortSignal;
 }
@@ -47,7 +47,7 @@ export function isAbortError(error: unknown): boolean {
 export async function apiFetch<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (options.merchantId) headers['X-Demo-Merchant'] = options.merchantId;
+  if (options.workspaceId) headers['X-Demo-Workspace'] = options.workspaceId;
   if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
 
   let response: Response;
@@ -66,7 +66,7 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
       title: 'Network error',
       status: 0,
       detail:
-        'We could not reach the Campaign Studio services. Make sure the API, BFF and catalog processes are running.',
+        'We could not reach the Session Studio services. Make sure the API, BFF and catalog processes are running.',
     });
   }
 

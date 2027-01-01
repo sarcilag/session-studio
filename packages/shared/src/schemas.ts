@@ -1,12 +1,11 @@
 import { z } from 'zod';
 import {
-  CAMPAIGN_ACTIONS,
-  CAMPAIGN_EVENT_TYPES,
-  CAMPAIGN_STATUSES,
-  CATEGORY_IDS,
+  SESSION_ACTIONS,
+  SESSION_EVENT_TYPES,
+  SESSION_STATUSES,
   CREATE_INTENTS,
-  DISCOUNT_TYPES,
   LIMITS,
+  TRACK_IDS,
 } from './constants';
 
 const isoDateTimeSchema = z
@@ -25,16 +24,15 @@ const descriptionField = z
   .nullish()
   .transform((value) => (value ? value : null));
 
-const campaignBaseSchema = z.object({
+const sessionBaseSchema = z.object({
   title: z
     .string()
     .trim()
     .min(LIMITS.titleMin, `Title must be at least ${LIMITS.titleMin} characters`)
     .max(LIMITS.titleMax, `Title must be ${LIMITS.titleMax} characters or fewer`),
   description: descriptionField,
-  category: z.enum(CATEGORY_IDS, { message: 'Choose a category from the list' }),
-  discountType: z.enum(DISCOUNT_TYPES, { message: 'Choose a discount type' }),
-  discountValue: z.number({ message: 'Enter a discount value' }),
+  track: z.enum(TRACK_IDS, { message: 'Choose a track from the list' }),
+  capacity: z.number({ message: 'Enter a seat capacity' }),
   startsAt: isoDateTimeSchema,
   endsAt: isoDateTimeSchema,
 });
@@ -45,48 +43,26 @@ export interface CrossFieldIssue {
 }
 
 /**
- * Cross-field rules (discount range by type, date ordering, maximum window).
- * It accepts partial input so the API can report these issues together with
- * regular field errors in a single 422 response (instead of one round trip per
- * mistake).
+ * Cross-field rules (capacity range, date ordering, maximum window). It accepts
+ * partial input so the API can report these issues together with regular field
+ * errors in a single 422 response.
  */
-export function refineCampaignIssues(data: {
-  discountType?: unknown;
-  discountValue?: unknown;
+export function refineSessionIssues(data: {
+  capacity?: unknown;
   startsAt?: unknown;
   endsAt?: unknown;
 }): CrossFieldIssue[] {
   const issues: CrossFieldIssue[] = [];
-  const { discountType, discountValue, startsAt, endsAt } = data;
+  const { capacity, startsAt, endsAt } = data;
 
-  if (typeof discountValue === 'number' && Number.isFinite(discountValue)) {
-    if (discountType === 'percentage') {
-      if (!Number.isInteger(discountValue)) {
-        issues.push({
-          path: ['discountValue'],
-          message: 'Percentage must be a whole number',
-        });
-      } else if (discountValue < LIMITS.percentageMin || discountValue > LIMITS.percentageMax) {
-        issues.push({
-          path: ['discountValue'],
-          message: `Percentage must be between ${LIMITS.percentageMin} and ${LIMITS.percentageMax}`,
-        });
-      }
-    } else if (discountType === 'fixed') {
-      if (!Number.isInteger(discountValue)) {
-        issues.push({
-          path: ['discountValue'],
-          message: 'Fixed discounts are stored in cents and must be a whole number',
-        });
-      } else if (
-        discountValue < LIMITS.fixedAmountMinCents ||
-        discountValue > LIMITS.fixedAmountMaxCents
-      ) {
-        issues.push({
-          path: ['discountValue'],
-          message: 'Fixed discount must be between $1.00 and $50,000.00',
-        });
-      }
+  if (typeof capacity === 'number' && Number.isFinite(capacity)) {
+    if (!Number.isInteger(capacity)) {
+      issues.push({ path: ['capacity'], message: 'Seats must be a whole number' });
+    } else if (capacity < LIMITS.capacityMin || capacity > LIMITS.capacityMax) {
+      issues.push({
+        path: ['capacity'],
+        message: `Capacity must be between ${LIMITS.capacityMin} and ${LIMITS.capacityMax} seats`,
+      });
     }
   }
 
@@ -102,7 +78,7 @@ export function refineCampaignIssues(data: {
       } else if ((ends - starts) / 86_400_000 > LIMITS.maxWindowDays) {
         issues.push({
           path: ['endsAt'],
-          message: `Campaigns can run for at most ${LIMITS.maxWindowDays} days`,
+          message: `Sessions can run for at most ${LIMITS.maxWindowDays} days`,
         });
       }
     }
@@ -111,99 +87,98 @@ export function refineCampaignIssues(data: {
   return issues;
 }
 
-type CampaignRefinementContext = {
+type SessionRefinementContext = {
   addIssue(issue: { code: 'custom'; path: Array<string | number>; message: string }): void;
 };
 
-function refineCampaignFields(
-  data: z.infer<typeof campaignBaseSchema>,
-  ctx: CampaignRefinementContext,
+function refineSessionFields(
+  data: z.infer<typeof sessionBaseSchema>,
+  ctx: SessionRefinementContext,
 ) {
-  for (const issue of refineCampaignIssues(data)) {
+  for (const issue of refineSessionIssues(data)) {
     ctx.addIssue({ code: 'custom', path: issue.path, message: issue.message });
   }
 }
 
-/** Fields accepted by PATCH /campaigns/:id (full replacement of the editable draft fields). */
-export const campaignFieldsSchema = campaignBaseSchema.superRefine(refineCampaignFields);
+/** Fields accepted by PATCH /sessions/:id (full replacement of the editable draft fields). */
+export const sessionFieldsSchema = sessionBaseSchema.superRefine(refineSessionFields);
 
-/** Body accepted by POST /campaigns. `intent` lets a draft be created and scheduled/published atomically. */
-export const createCampaignRequestSchema = campaignBaseSchema
+/** Body accepted by POST /sessions. `intent` lets a draft be created and scheduled/published atomically. */
+export const createSessionRequestSchema = sessionBaseSchema
   .extend({
     intent: z.enum(CREATE_INTENTS).default('draft'),
   })
-  .superRefine(refineCampaignFields);
+  .superRefine(refineSessionFields);
 
-export const campaignStatusSchema = z.enum(CAMPAIGN_STATUSES);
+export const sessionStatusSchema = z.enum(SESSION_STATUSES);
 
-export const campaignActionRequestSchema = z.object({
-  action: z.enum(CAMPAIGN_ACTIONS, { message: 'Unknown campaign action' }),
+export const sessionActionRequestSchema = z.object({
+  action: z.enum(SESSION_ACTIONS, { message: 'Unknown session action' }),
 });
 
-export const listCampaignsQuerySchema = z.object({
-  status: campaignStatusSchema.optional(),
-  category: z.enum(CATEGORY_IDS).optional(),
+export const listSessionsQuerySchema = z.object({
+  status: sessionStatusSchema.optional(),
+  track: z.enum(TRACK_IDS).optional(),
   q: z.string().trim().max(LIMITS.searchMax).optional(),
   cursor: z.string().max(400).optional(),
   limit: z.coerce.number().int().min(1).max(LIMITS.pageSizeMax).default(LIMITS.pageSizeDefault),
 });
 
-export type CampaignFields = z.infer<typeof campaignBaseSchema>;
-export type CreateCampaignRequest = z.output<typeof createCampaignRequestSchema>;
-export type CreateCampaignRequestInput = z.input<typeof createCampaignRequestSchema>;
-export type ListCampaignsQuery = z.output<typeof listCampaignsQuerySchema>;
+export type SessionFields = z.infer<typeof sessionBaseSchema>;
+export type CreateSessionRequest = z.output<typeof createSessionRequestSchema>;
+export type CreateSessionRequestInput = z.input<typeof createSessionRequestSchema>;
+export type ListSessionsQuery = z.output<typeof listSessionsQuerySchema>;
 
-export const campaignSchema = z.object({
+export const sessionSchema = z.object({
   id: z.string(),
-  merchantId: z.string(),
+  workspaceId: z.string(),
   title: z.string(),
   description: z.string().nullable(),
-  category: z.enum(CATEGORY_IDS),
-  discountType: z.enum(DISCOUNT_TYPES),
-  discountValue: z.number().int(),
+  track: z.enum(TRACK_IDS),
+  capacity: z.number().int(),
   startsAt: z.string(),
   endsAt: z.string(),
-  status: campaignStatusSchema,
+  status: sessionStatusSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
   endedAt: z.string().nullable(),
 });
-export type Campaign = z.infer<typeof campaignSchema>;
+export type Session = z.infer<typeof sessionSchema>;
 
-export const campaignEventSchema = z.object({
+export const sessionEventSchema = z.object({
   id: z.string(),
-  campaignId: z.string(),
-  type: z.enum(CAMPAIGN_EVENT_TYPES),
-  fromStatus: campaignStatusSchema.nullable(),
-  toStatus: campaignStatusSchema.nullable(),
+  sessionId: z.string(),
+  type: z.enum(SESSION_EVENT_TYPES),
+  fromStatus: sessionStatusSchema.nullable(),
+  toStatus: sessionStatusSchema.nullable(),
   actor: z.string(),
   note: z.string().nullable(),
   createdAt: z.string(),
 });
-export type CampaignEvent = z.infer<typeof campaignEventSchema>;
+export type SessionEvent = z.infer<typeof sessionEventSchema>;
 
-export const campaignSummarySchema = z.object({
+export const sessionSummarySchema = z.object({
   total: z.number().int(),
-  byStatus: z.record(campaignStatusSchema, z.number().int()),
+  byStatus: z.record(sessionStatusSchema, z.number().int()),
 });
-export type CampaignSummary = z.infer<typeof campaignSummarySchema>;
+export type SessionSummary = z.infer<typeof sessionSummarySchema>;
 
-export const campaignListResponseSchema = z.object({
-  items: z.array(campaignSchema),
+export const sessionListResponseSchema = z.object({
+  items: z.array(sessionSchema),
   nextCursor: z.string().nullable(),
 });
-export type CampaignListResponse = z.infer<typeof campaignListResponseSchema>;
+export type SessionListResponse = z.infer<typeof sessionListResponseSchema>;
 
-export const campaignDetailResponseSchema = z.object({
-  campaign: campaignSchema,
-  events: z.array(campaignEventSchema),
+export const sessionDetailResponseSchema = z.object({
+  session: sessionSchema,
+  events: z.array(sessionEventSchema),
 });
-export type CampaignDetailResponse = z.infer<typeof campaignDetailResponseSchema>;
+export type SessionDetailResponse = z.infer<typeof sessionDetailResponseSchema>;
 
-export const campaignMutationResponseSchema = z.object({
-  campaign: campaignSchema,
+export const sessionMutationResponseSchema = z.object({
+  session: sessionSchema,
 });
-export type CampaignMutationResponse = z.infer<typeof campaignMutationResponseSchema>;
+export type SessionMutationResponse = z.infer<typeof sessionMutationResponseSchema>;
 
 // ── RFC 9457 Problem Details ────────────────────────────────────────────────
 
@@ -227,15 +202,15 @@ export type ProblemDetails = z.infer<typeof problemDetailsSchema>;
 
 // ── BFF view models (UI-ready shapes) ───────────────────────────────────────
 
-export const categoryInfoSchema = z.object({
-  id: z.enum(CATEGORY_IDS),
+export const trackInfoSchema = z.object({
+  id: z.enum(TRACK_IDS),
   label: z.string(),
   description: z.string(),
   accent: z.string(),
 });
-export type CategoryInfoPayload = z.infer<typeof categoryInfoSchema>;
+export type TrackInfoPayload = z.infer<typeof trackInfoSchema>;
 
-export const merchantPublicSchema = z.object({
+export const workspacePublicSchema = z.object({
   id: z.string(),
   name: z.string(),
   tagline: z.string(),
@@ -243,7 +218,7 @@ export const merchantPublicSchema = z.object({
   accent: z.string(),
   operator: z.object({ name: z.string(), role: z.string() }),
 });
-export type MerchantPublic = z.infer<typeof merchantPublicSchema>;
+export type WorkspacePublic = z.infer<typeof workspacePublicSchema>;
 
 export const featureFlagsSchema = z.object({
   scheduling: z.boolean(),
@@ -256,53 +231,53 @@ export const responseMetaSchema = z.object({
 });
 export type ResponseMeta = z.infer<typeof responseMetaSchema>;
 
-export const campaignViewSchema = campaignSchema.extend({
-  categoryInfo: categoryInfoSchema,
+export const sessionViewSchema = sessionSchema.extend({
+  trackInfo: trackInfoSchema,
 });
-export type CampaignView = z.infer<typeof campaignViewSchema>;
+export type SessionView = z.infer<typeof sessionViewSchema>;
 
-export const merchantsResponseSchema = z.object({
-  merchants: z.array(merchantPublicSchema),
+export const workspacesResponseSchema = z.object({
+  workspaces: z.array(workspacePublicSchema),
 });
-export type MerchantsResponse = z.infer<typeof merchantsResponseSchema>;
+export type WorkspacesResponse = z.infer<typeof workspacesResponseSchema>;
 
-export const sessionResponseSchema = z.object({
-  merchant: merchantPublicSchema,
-  categories: z.array(categoryInfoSchema),
+export const workspaceContextResponseSchema = z.object({
+  workspace: workspacePublicSchema,
+  tracks: z.array(trackInfoSchema),
   features: featureFlagsSchema,
   meta: responseMetaSchema,
 });
-export type SessionResponse = z.infer<typeof sessionResponseSchema>;
+export type WorkspaceContextResponse = z.infer<typeof workspaceContextResponseSchema>;
 
 export const dashboardResponseSchema = z.object({
-  merchant: merchantPublicSchema,
-  categories: z.array(categoryInfoSchema),
+  workspace: workspacePublicSchema,
+  tracks: z.array(trackInfoSchema),
   features: featureFlagsSchema,
-  summary: campaignSummarySchema,
-  live: z.array(campaignViewSchema),
-  upcoming: z.array(campaignViewSchema),
+  summary: sessionSummarySchema,
+  live: z.array(sessionViewSchema),
+  upcoming: z.array(sessionViewSchema),
   meta: responseMetaSchema,
 });
 export type DashboardResponse = z.infer<typeof dashboardResponseSchema>;
 
-export const campaignViewListResponseSchema = z.object({
-  items: z.array(campaignViewSchema),
+export const sessionViewListResponseSchema = z.object({
+  items: z.array(sessionViewSchema),
   nextCursor: z.string().nullable(),
   meta: responseMetaSchema,
 });
-export type CampaignViewListResponse = z.infer<typeof campaignViewListResponseSchema>;
+export type SessionViewListResponse = z.infer<typeof sessionViewListResponseSchema>;
 
-export const campaignViewDetailResponseSchema = z.object({
-  campaign: campaignViewSchema,
-  events: z.array(campaignEventSchema),
+export const sessionViewDetailResponseSchema = z.object({
+  session: sessionViewSchema,
+  events: z.array(sessionEventSchema),
   meta: responseMetaSchema,
 });
-export type CampaignViewDetailResponse = z.infer<typeof campaignViewDetailResponseSchema>;
+export type SessionViewDetailResponse = z.infer<typeof sessionViewDetailResponseSchema>;
 
-export const storefrontResponseSchema = z.object({
-  merchant: merchantPublicSchema,
-  categories: z.array(categoryInfoSchema),
-  campaigns: z.array(campaignViewSchema),
+export const publicScheduleResponseSchema = z.object({
+  workspace: workspacePublicSchema,
+  tracks: z.array(trackInfoSchema),
+  sessions: z.array(sessionViewSchema),
   meta: responseMetaSchema,
 });
-export type StorefrontResponse = z.infer<typeof storefrontResponseSchema>;
+export type PublicScheduleResponse = z.infer<typeof publicScheduleResponseSchema>;

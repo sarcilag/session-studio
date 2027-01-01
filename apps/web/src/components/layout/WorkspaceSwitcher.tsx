@@ -3,32 +3,32 @@
 import { ChevronDown } from 'lucide-react';
 import { useApp } from '@/providers/AppProvider';
 
-export function MerchantSwitcher() {
-  const { merchants, merchant, switchMerchant } = useApp();
-  if (!merchant) return null;
+export function WorkspaceSwitcher() {
+  const { workspaces, workspace, switchWorkspace } = useApp();
+  if (!workspace) return null;
 
   return (
     <label
-      title="Switch demo merchant"
+      title="Switch demo workspace"
       className="relative flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-line bg-white/[0.04] py-1.5 pl-1.5 pr-8 text-sm transition-colors hover:border-line-strong"
     >
       <span
         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[0.68rem] font-bold"
-        style={{ backgroundColor: `${merchant.accent}26`, color: merchant.accent }}
+        style={{ backgroundColor: `${workspace.accent}26`, color: workspace.accent }}
         aria-hidden="true"
       >
-        {merchant.initials}
+        {workspace.initials}
       </span>
       <span className="hidden max-w-[9.5rem] truncate text-sm font-medium text-ink sm:block">
-        {merchant.name}
+        {workspace.name}
       </span>
       <select
-        aria-label="Switch demo merchant"
-        value={merchant.id}
-        onChange={(event) => switchMerchant(event.target.value)}
+        aria-label="Switch demo workspace"
+        value={workspace.id}
+        onChange={(event) => switchWorkspace(event.target.value)}
         className="absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-xl opacity-0"
       >
-        {merchants.map((item) => (
+        {workspaces.map((item) => (
           <option key={item.id} value={item.id}>
             {item.name}
           </option>

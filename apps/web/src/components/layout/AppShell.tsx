@@ -16,12 +16,12 @@ import { buttonStyles, Button } from '@/components/ui/Button';
 import { cx } from '@/lib/cx';
 import { useApp } from '@/providers/AppProvider';
 import { Logo } from './Logo';
-import { MerchantSwitcher } from './MerchantSwitcher';
+import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 const NAV = [
   { href: '/', label: 'Overview', icon: LayoutDashboard, exact: true },
-  { href: '/campaigns', label: 'Campaigns', icon: Megaphone, exact: false },
-  { href: '/storefront', label: 'Storefront', icon: Store, exact: false },
+  { href: '/sessions', label: 'Sessions', icon: Megaphone, exact: false },
+  { href: '/schedule', label: 'Schedule', icon: Store, exact: false },
 ] as const;
 
 function isActive(pathname: string, href: string, exact: boolean): boolean {
@@ -42,7 +42,7 @@ function BootScreen() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { session, merchant, booting, error, reload } = useApp();
+  const { context, workspace, booting, error, reload } = useApp();
   const pathname = usePathname();
 
   if (error) {
@@ -63,9 +63,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  if (booting || !session || !merchant) return <BootScreen />;
+  if (booting || !context || !workspace) return <BootScreen />;
 
-  const { features } = session;
+  const { features } = context;
 
   return (
     <div className="app-backdrop min-h-screen">
@@ -109,15 +109,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="mt-3 flex items-center gap-3">
               <span
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold"
-                style={{ backgroundColor: `${merchant.accent}26`, color: merchant.accent }}
+                style={{ backgroundColor: `${workspace.accent}26`, color: workspace.accent }}
                 aria-hidden="true"
               >
-                {merchant.initials}
+                {workspace.initials}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-ink">{merchant.name}</p>
+                <p className="truncate text-sm font-medium text-ink">{workspace.name}</p>
                 <p className="truncate text-xs text-muted">
-                  {merchant.operator.name} · {merchant.operator.role}
+                  {workspace.operator.name} · {workspace.operator.role}
                 </p>
               </div>
             </div>
@@ -139,14 +139,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Logo compact />
               </div>
               <div className="ml-auto flex items-center gap-2.5">
-                <MerchantSwitcher />
-                <Link
-                  href="/campaigns/new"
-                  className={buttonStyles('primary', 'md', 'h-10 px-3.5')}
-                >
+                <WorkspaceSwitcher />
+                <Link href="/sessions/new" className={buttonStyles('primary', 'md', 'h-10 px-3.5')}>
                   <Plus aria-hidden="true" className="h-4 w-4" />
-                  <span className="hidden sm:inline">New campaign</span>
-                  <span className="sr-only sm:hidden">New campaign</span>
+                  <span className="hidden sm:inline">New session</span>
+                  <span className="sr-only sm:hidden">New session</span>
                 </Link>
               </div>
             </div>
@@ -182,8 +179,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
 
           <footer className="mx-auto w-full max-w-[1360px] px-4 pb-8 text-xs leading-relaxed text-faint sm:px-6 lg:px-9">
-            Campaign Studio · Synthetic data · Built by Santiago Arcila Guzmán · Next.js ·
-            TypeScript · Node.js · PostgreSQL
+            Session Studio · Synthetic data · Built by Santiago Arcila Guzmán · Next.js · TypeScript
+            · Node.js · PostgreSQL
           </footer>
         </div>
       </div>

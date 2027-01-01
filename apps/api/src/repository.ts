@@ -1,34 +1,32 @@
 import type { PGlite } from '@electric-sql/pglite';
 import {
-  CAMPAIGN_STATUSES,
   PROBLEM_TYPES,
-  type Campaign,
-  type CampaignEvent,
-  type CampaignEventType,
-  type CampaignStatus,
-  type CampaignSummary,
-  type CategoryId,
-  type DiscountType,
+  SESSION_STATUSES,
+  type Session,
+  type SessionEvent,
+  type SessionEventType,
+  type SessionStatus,
+  type SessionSummary,
+  type TrackId,
 } from '@mcp/shared';
 import type { Db } from './db';
 import { problem } from './errors';
 
-const CAMPAIGN_COLUMNS =
-  'id, merchant_id, title, description, category, discount_type, discount_value, starts_at, ends_at, status, created_at, updated_at, ended_at';
-const EVENT_COLUMNS = 'id, campaign_id, type, from_status, to_status, actor, note, created_at';
+const SESSION_COLUMNS =
+  'id, workspace_id, title, description, track, capacity, starts_at, ends_at, status, created_at, updated_at, ended_at';
+const EVENT_COLUMNS = 'id, session_id, type, from_status, to_status, actor, note, created_at';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-interface CampaignRow {
+interface SessionRow {
   id: string;
-  merchant_id: string;
+  workspace_id: string;
   title: string;
   description: string | null;
-  category: CategoryId;
-  discount_type: DiscountType;
-  discount_value: number;
+  track: TrackId;
+  capacity: number;
   starts_at: Date | string;
   ends_at: Date | string;
-  status: CampaignStatus;
+  status: SessionStatus;
   created_at: Date | string;
   updated_at: Date | string;
   ended_at: Date | string | null;
@@ -36,10 +34,10 @@ interface CampaignRow {
 
 interface EventRow {
   id: string;
-  campaign_id: string;
-  type: CampaignEventType;
-  from_status: CampaignStatus | null;
-  to_status: CampaignStatus | null;
+  session_id: string;
+  type: SessionEventType;
+  from_status: SessionStatus | null;
+  to_status: SessionStatus | null;
   actor: string;
   note: string | null;
   created_at: Date | string;
@@ -49,15 +47,14 @@ function iso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-function toCampaign(row: CampaignRow): Campaign {
+function toSession(row: SessionRow): Session {
   return {
     id: row.id,
-    merchantId: row.merchant_id,
+    workspaceId: row.workspace_id,
     title: row.title,
     description: row.description,
-    category: row.category,
-    discountType: row.discount_type,
-    discountValue: Number(row.discount_value),
+    track: row.track,
+    capacity: Number(row.capacity),
     startsAt: iso(row.starts_at),
     endsAt: iso(row.ends_at),
     status: row.status,
@@ -67,10 +64,10 @@ function toCampaign(row: CampaignRow): Campaign {
   };
 }
 
-function toEvent(row: EventRow): CampaignEvent {
+function toEvent(row: EventRow): SessionEvent {
   return {
     id: row.id,
-    campaignId: row.campaign_id,
+    sessionId: row.session_id,
     type: row.type,
     fromStatus: row.from_status,
     toStatus: row.to_status,
@@ -84,46 +81,45 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (match) => `\\${match}`);
 }
 
-export interface CampaignDraftFields {
+export interface SessionDraftFields {
   title: string;
   description: string | null;
-  category: CategoryId;
-  discountType: DiscountType;
-  discountValue: number;
+  track: TrackId;
+  capacity: number;
   startsAt: string;
   endsAt: string;
 }
 
-export interface InsertCampaignInput extends CampaignDraftFields {
-  merchantId: string;
+export interface InsertSessionInput extends SessionDraftFields {
+  workspaceId: string;
   createdAt: string;
 }
 
-export interface ListCampaignsFilters {
-  status?: CampaignStatus;
-  category?: CategoryId;
+export interface ListSessionsFilters {
+  status?: SessionStatus;
+  track?: TrackId;
   q?: string;
   cursor?: string;
   limit: number;
 }
 
-export interface CampaignListResult {
-  items: Campaign[];
+export interface SessionListResult {
+  items: Session[];
   nextCursor: string | null;
 }
 
 export interface InsertEventInput {
-  campaignId: string;
-  type: CampaignEventType;
-  fromStatus: CampaignStatus | null;
-  toStatus: CampaignStatus | null;
+  sessionId: string;
+  type: SessionEventType;
+  fromStatus: SessionStatus | null;
+  toStatus: SessionStatus | null;
   actor: string;
   note: string | null;
   createdAt: string;
 }
 
 export interface StatusPatch {
-  status: CampaignStatus;
+  status: SessionStatus;
   endedAt?: string | null;
   updatedAt: string;
 }
@@ -133,7 +129,7 @@ export interface IdempotencyRecord {
   responseJson: unknown;
 }
 
-export class CampaignRepository {
+export class SessionRepository {
   constructor(private readonly pg: PGlite) {}
 
   /** Adapter so the PGlite connection can be used wherever a Db is expected. */
@@ -145,33 +141,33 @@ export class CampaignRepository {
     return this.pg.transaction(async (tx) => work(tx as unknown as Db));
   }
 
-  async findById(q: Db, id: string): Promise<Campaign | null> {
+  async findById(q: Db, id: string): Promise<Session | null> {
     if (!UUID_RE.test(id)) return null;
-    const result = await q.query<CampaignRow>(
-      `SELECT ${CAMPAIGN_COLUMNS} FROM campaigns WHERE id = $1`,
+    const result = await q.query<SessionRow>(
+      `SELECT ${SESSION_COLUMNS} FROM sessions WHERE id = $1`,
       [id],
     );
     const row = result.rows[0];
-    return row ? toCampaign(row) : null;
+    return row ? toSession(row) : null;
   }
 
   async findOverlapping(
     q: Db,
-    merchantId: string,
-    category: CategoryId,
+    workspaceId: string,
+    track: TrackId,
     startsAt: string,
     endsAt: string,
     excludeId?: string,
-  ): Promise<Campaign | null> {
-    const params: unknown[] = [merchantId, category, startsAt, endsAt];
+  ): Promise<Session | null> {
+    const params: unknown[] = [workspaceId, track, startsAt, endsAt];
     let excludeSql = '';
     if (excludeId) {
       params.push(excludeId);
       excludeSql = ` AND id <> $${params.length}`;
     }
-    const result = await q.query<CampaignRow>(
-      `SELECT ${CAMPAIGN_COLUMNS} FROM campaigns
-       WHERE merchant_id = $1 AND category = $2
+    const result = await q.query<SessionRow>(
+      `SELECT ${SESSION_COLUMNS} FROM sessions
+       WHERE workspace_id = $1 AND track = $2
          AND status IN ('scheduled', 'active')
          AND starts_at < $4 AND ends_at > $3${excludeSql}
        ORDER BY starts_at ASC
@@ -179,86 +175,84 @@ export class CampaignRepository {
       params,
     );
     const row = result.rows[0];
-    return row ? toCampaign(row) : null;
+    return row ? toSession(row) : null;
   }
 
-  async insertCampaign(q: Db, input: InsertCampaignInput): Promise<Campaign> {
-    const result = await q.query<CampaignRow>(
-      `INSERT INTO campaigns
-         (merchant_id, title, description, category, discount_type, discount_value,
+  async insertSession(q: Db, input: InsertSessionInput): Promise<Session> {
+    const result = await q.query<SessionRow>(
+      `INSERT INTO sessions
+         (workspace_id, title, description, track, capacity,
           starts_at, ends_at, status, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'draft', $9, $9)
-       RETURNING ${CAMPAIGN_COLUMNS}`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'draft', $8, $8)
+       RETURNING ${SESSION_COLUMNS}`,
       [
-        input.merchantId,
+        input.workspaceId,
         input.title,
         input.description,
-        input.category,
-        input.discountType,
-        input.discountValue,
+        input.track,
+        input.capacity,
         input.startsAt,
         input.endsAt,
         input.createdAt,
       ],
     );
     const row = result.rows[0];
-    if (!row) throw new Error('Insert campaign returned no row');
-    return toCampaign(row);
+    if (!row) throw new Error('Insert session returned no row');
+    return toSession(row);
   }
 
   async updateDraft(
     q: Db,
     id: string,
-    fields: CampaignDraftFields,
+    fields: SessionDraftFields,
     updatedAt: string,
-  ): Promise<Campaign | null> {
-    const result = await q.query<CampaignRow>(
-      `UPDATE campaigns
-       SET title = $2, description = $3, category = $4, discount_type = $5,
-           discount_value = $6, starts_at = $7, ends_at = $8, updated_at = $9
+  ): Promise<Session | null> {
+    const result = await q.query<SessionRow>(
+      `UPDATE sessions
+       SET title = $2, description = $3, track = $4, capacity = $5,
+           starts_at = $6, ends_at = $7, updated_at = $8
        WHERE id = $1 AND status = 'draft'
-       RETURNING ${CAMPAIGN_COLUMNS}`,
+       RETURNING ${SESSION_COLUMNS}`,
       [
         id,
         fields.title,
         fields.description,
-        fields.category,
-        fields.discountType,
-        fields.discountValue,
+        fields.track,
+        fields.capacity,
         fields.startsAt,
         fields.endsAt,
         updatedAt,
       ],
     );
     const row = result.rows[0];
-    return row ? toCampaign(row) : null;
+    return row ? toSession(row) : null;
   }
 
   /** Optimistic status change: only applies when the current status matches expectedStatus. */
   async updateStatus(
     q: Db,
     id: string,
-    expectedStatus: CampaignStatus,
+    expectedStatus: SessionStatus,
     patch: StatusPatch,
-  ): Promise<Campaign | null> {
-    const result = await q.query<CampaignRow>(
-      `UPDATE campaigns
+  ): Promise<Session | null> {
+    const result = await q.query<SessionRow>(
+      `UPDATE sessions
        SET status = $3, updated_at = $4, ended_at = COALESCE($5::timestamptz, ended_at)
        WHERE id = $1 AND status = $2
-       RETURNING ${CAMPAIGN_COLUMNS}`,
+       RETURNING ${SESSION_COLUMNS}`,
       [id, expectedStatus, patch.status, patch.updatedAt, patch.endedAt ?? null],
     );
     const row = result.rows[0];
-    return row ? toCampaign(row) : null;
+    return row ? toSession(row) : null;
   }
 
-  async insertEvent(q: Db, input: InsertEventInput): Promise<CampaignEvent> {
+  async insertEvent(q: Db, input: InsertEventInput): Promise<SessionEvent> {
     const result = await q.query<EventRow>(
-      `INSERT INTO campaign_events (campaign_id, type, from_status, to_status, actor, note, created_at)
+      `INSERT INTO session_events (session_id, type, from_status, to_status, actor, note, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING ${EVENT_COLUMNS}`,
       [
-        input.campaignId,
+        input.sessionId,
         input.type,
         input.fromStatus,
         input.toStatus,
@@ -272,30 +266,30 @@ export class CampaignRepository {
     return toEvent(row);
   }
 
-  async listEvents(q: Db, campaignId: string): Promise<CampaignEvent[]> {
+  async listEvents(q: Db, sessionId: string): Promise<SessionEvent[]> {
     const result = await q.query<EventRow>(
-      `SELECT ${EVENT_COLUMNS} FROM campaign_events WHERE campaign_id = $1 ORDER BY seq ASC`,
-      [campaignId],
+      `SELECT ${EVENT_COLUMNS} FROM session_events WHERE session_id = $1 ORDER BY seq ASC`,
+      [sessionId],
     );
     return result.rows.map(toEvent);
   }
 
   async list(
-    merchantId: string,
-    filters: ListCampaignsFilters,
+    workspaceId: string,
+    filters: ListSessionsFilters,
     q?: Db,
-  ): Promise<CampaignListResult> {
+  ): Promise<SessionListResult> {
     const db = q ?? this.db();
-    const params: unknown[] = [merchantId];
-    let where = 'merchant_id = $1';
+    const params: unknown[] = [workspaceId];
+    let where = 'workspace_id = $1';
 
     if (filters.status) {
       params.push(filters.status);
       where += ` AND status = $${params.length}`;
     }
-    if (filters.category) {
-      params.push(filters.category);
-      where += ` AND category = $${params.length}`;
+    if (filters.track) {
+      params.push(filters.track);
+      where += ` AND track = $${params.length}`;
     }
     if (filters.q) {
       params.push(`%${escapeLike(filters.q)}%`);
@@ -313,8 +307,8 @@ export class CampaignRepository {
 
     params.push(filters.limit + 1);
     const limitPlaceholder = `$${params.length}`;
-    const result = await db.query<CampaignRow>(
-      `SELECT ${CAMPAIGN_COLUMNS} FROM campaigns
+    const result = await db.query<SessionRow>(
+      `SELECT ${SESSION_COLUMNS} FROM sessions
        WHERE ${where}
        ORDER BY created_at DESC, id DESC
        LIMIT ${limitPlaceholder}`,
@@ -323,7 +317,7 @@ export class CampaignRepository {
 
     const hasMore = result.rows.length > filters.limit;
     const rows = hasMore ? result.rows.slice(0, filters.limit) : result.rows;
-    const items = rows.map(toCampaign);
+    const items = rows.map(toSession);
     const last = items[items.length - 1];
     return {
       items,
@@ -331,14 +325,14 @@ export class CampaignRepository {
     };
   }
 
-  async summary(merchantId: string, q?: Db): Promise<CampaignSummary> {
+  async summary(workspaceId: string, q?: Db): Promise<SessionSummary> {
     const db = q ?? this.db();
-    const result = await db.query<{ status: CampaignStatus; count: number }>(
-      `SELECT status, COUNT(*)::int AS count FROM campaigns WHERE merchant_id = $1 GROUP BY status`,
-      [merchantId],
+    const result = await db.query<{ status: SessionStatus; count: number }>(
+      `SELECT status, COUNT(*)::int AS count FROM sessions WHERE workspace_id = $1 GROUP BY status`,
+      [workspaceId],
     );
-    const byStatus = Object.fromEntries(CAMPAIGN_STATUSES.map((status) => [status, 0])) as Record<
-      CampaignStatus,
+    const byStatus = Object.fromEntries(SESSION_STATUSES.map((status) => [status, 0])) as Record<
+      SessionStatus,
       number
     >;
     let total = 0;
@@ -351,15 +345,15 @@ export class CampaignRepository {
 
   /**
    * Time-based reconciliation, run before reads and transitions:
-   * - scheduled/active campaigns past their end date become ended;
-   * - scheduled campaigns whose start date was reached become active.
-   * Returns the number of campaigns that changed state.
+   * - scheduled/active sessions past their end date become ended;
+   * - scheduled sessions whose start date was reached become active.
+   * Returns the number of sessions that changed state.
    */
   async reconcile(q: Db, nowIso: string): Promise<number> {
     let changed = 0;
 
-    const ending = await q.query<CampaignRow>(
-      `SELECT ${CAMPAIGN_COLUMNS} FROM campaigns
+    const ending = await q.query<SessionRow>(
+      `SELECT ${SESSION_COLUMNS} FROM sessions
        WHERE status IN ('scheduled', 'active') AND ends_at <= $1`,
       [nowIso],
     );
@@ -372,7 +366,7 @@ export class CampaignRepository {
       if (!updated) continue;
       changed += 1;
       await this.insertEvent(q, {
-        campaignId: row.id,
+        sessionId: row.id,
         type: 'ended',
         fromStatus: row.status,
         toStatus: 'ended',
@@ -382,8 +376,8 @@ export class CampaignRepository {
       });
     }
 
-    const starting = await q.query<CampaignRow>(
-      `SELECT ${CAMPAIGN_COLUMNS} FROM campaigns
+    const starting = await q.query<SessionRow>(
+      `SELECT ${SESSION_COLUMNS} FROM sessions
        WHERE status = 'scheduled' AND starts_at <= $1 AND ends_at > $1`,
       [nowIso],
     );
@@ -395,7 +389,7 @@ export class CampaignRepository {
       if (!updated) continue;
       changed += 1;
       await this.insertEvent(q, {
-        campaignId: row.id,
+        sessionId: row.id,
         type: 'activated',
         fromStatus: 'scheduled',
         toStatus: 'active',
@@ -408,10 +402,10 @@ export class CampaignRepository {
     return changed;
   }
 
-  async getIdempotency(q: Db, merchantId: string, key: string): Promise<IdempotencyRecord | null> {
+  async getIdempotency(q: Db, workspaceId: string, key: string): Promise<IdempotencyRecord | null> {
     const result = await q.query<{ request_hash: string; response_json: unknown }>(
-      `SELECT request_hash, response_json FROM idempotency_keys WHERE merchant_id = $1 AND key = $2`,
-      [merchantId, key],
+      `SELECT request_hash, response_json FROM idempotency_keys WHERE workspace_id = $1 AND key = $2`,
+      [workspaceId, key],
     );
     const row = result.rows[0];
     if (!row) return null;
@@ -420,17 +414,17 @@ export class CampaignRepository {
 
   async saveIdempotency(
     q: Db,
-    merchantId: string,
+    workspaceId: string,
     key: string,
     requestHash: string,
     responseJson: unknown,
     createdAt: string,
   ): Promise<void> {
     await q.query(
-      `INSERT INTO idempotency_keys (merchant_id, key, request_hash, response_json, created_at)
+      `INSERT INTO idempotency_keys (workspace_id, key, request_hash, response_json, created_at)
        VALUES ($1, $2, $3, $4::jsonb, $5)
-       ON CONFLICT (merchant_id, key) DO NOTHING`,
-      [merchantId, key, requestHash, JSON.stringify(responseJson), createdAt],
+       ON CONFLICT (workspace_id, key) DO NOTHING`,
+      [workspaceId, key, requestHash, JSON.stringify(responseJson), createdAt],
     );
   }
 }

@@ -24,15 +24,14 @@ import {
   ACTION_LABELS,
   EVENT_LABELS,
   STATUS_LABELS,
-  type CampaignAction,
-  type CampaignEvent,
-  type CampaignEventType,
-  type CampaignMutationResponse,
-  type CampaignViewDetailResponse,
-  type DiscountType,
+  type SessionAction,
+  type SessionEvent,
+  type SessionEventType,
+  type SessionMutationResponse,
+  type SessionViewDetailResponse,
 } from '@mcp/shared';
 import { Button, buttonStyles } from '@/components/ui/Button';
-import { CategoryChip, DiscountChip, StatusBadge } from '@/components/ui/Badge';
+import { CapacityChip, TrackChip, StatusBadge } from '@/components/ui/Badge';
 import { Dialog } from '@/components/ui/Dialog';
 import { ProblemBanner, Skeleton } from '@/components/ui/States';
 import { apiFetch, isAbortError, type ApiClientError } from '@/lib/api';
@@ -42,7 +41,7 @@ import {
   formatCountdown,
   formatDateRange,
   formatDateTime,
-  formatDiscountBadge,
+  formatSeats,
   formatRelative,
   percentElapsed,
 } from '@/lib/format';
@@ -50,7 +49,7 @@ import { useApp } from '@/providers/AppProvider';
 import { useToast } from '@/providers/ToastProvider';
 
 interface PendingAction {
-  action: CampaignAction;
+  action: SessionAction;
   title: string;
   description: string;
   confirmLabel: string;
@@ -67,14 +66,14 @@ interface ActionButtonItem {
   pending?: PendingAction;
 }
 
-interface CampaignActions {
+interface SessionActions {
   list: ActionButtonItem[];
   windowEnded: boolean;
   windowFuture: boolean;
   windowContainsNow: boolean;
 }
 
-const EVENT_DOT: Record<CampaignEventType, string> = {
+const EVENT_DOT: Record<SessionEventType, string> = {
   created: 'bg-slate-300',
   updated: 'bg-sky-300',
   scheduled: 'bg-amber-300',
@@ -85,20 +84,9 @@ const EVENT_DOT: Record<CampaignEventType, string> = {
   cancelled: 'bg-rose-300',
 };
 
-const OFFER_COPY: Record<DiscountType, { title: string; helper: string }> = {
-  percentage: {
-    title: 'Percentage discount',
-    helper: 'A percentage is taken off eligible items while the campaign is live.',
-  },
-  fixed: {
-    title: 'Fixed amount discount',
-    helper: 'A fixed amount (in USD) is taken off while the campaign is live.',
-  },
-};
-
 function DetailSkeleton() {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Loading campaign">
+    <div className="space-y-6" aria-busy="true" aria-label="Loading session">
       <Skeleton className="h-5 w-32 rounded-lg" />
       <Skeleton className="h-40 w-full rounded-3xl" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -115,7 +103,7 @@ function DetailSkeleton() {
   );
 }
 
-function AuditTrail({ events, nowMs }: { events: CampaignEvent[]; nowMs: number }) {
+function AuditTrail({ events, nowMs }: { events: SessionEvent[]; nowMs: number }) {
   return (
     <ol className="relative space-y-5 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-line">
       {events.map((event) => (
@@ -158,13 +146,13 @@ function InfoRow({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function CampaignDetailContent() {
+function SessionDetailContent() {
   const searchParams = useSearchParams();
   const id = searchParams.get('id') ?? '';
-  const { merchantId, session: appSession } = useApp();
+  const { workspaceId, context: appContext } = useApp();
   const { toast } = useToast();
 
-  const [detail, setDetail] = useState<CampaignViewDetailResponse | null>(null);
+  const [detail, setDetail] = useState<SessionViewDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ status: number; title: string; detail: string } | null>(
     null,
@@ -173,16 +161,16 @@ function CampaignDetailContent() {
   const [retryTick, setRetryTick] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [pending, setPending] = useState<PendingAction | null>(null);
-  const [busyAction, setBusyAction] = useState<CampaignAction | null>(null);
+  const [busyAction, setBusyAction] = useState<SessionAction | null>(null);
 
   const load = useCallback(
     async (options: { signal?: AbortSignal; silent?: boolean } = {}) => {
-      if (!merchantId || !id) return;
+      if (!workspaceId || !id) return;
       try {
         if (!options.silent) setLoading(true);
-        const response = await apiFetch<CampaignViewDetailResponse>(
-          `/api/v1/campaigns/${encodeURIComponent(id)}`,
-          { merchantId, signal: options.signal },
+        const response = await apiFetch<SessionViewDetailResponse>(
+          `/api/v1/sessions/${encodeURIComponent(id)}`,
+          { workspaceId, signal: options.signal },
         );
         setDetail(response);
         setError(null);
@@ -193,7 +181,7 @@ function CampaignDetailContent() {
         const problem = {
           status: apiError.problem?.status ?? 0,
           title: apiError.problem?.title ?? 'Something went wrong',
-          detail: apiError.problem?.detail ?? 'We could not load this campaign.',
+          detail: apiError.problem?.detail ?? 'We could not load this session.',
         };
         if (options.silent) {
           setActionError(problem);
@@ -204,7 +192,7 @@ function CampaignDetailContent() {
         if (!options.signal?.aborted && !options.silent) setLoading(false);
       }
     },
-    [id, merchantId],
+    [id, workspaceId],
   );
 
   useEffect(() => {
@@ -218,20 +206,20 @@ function CampaignDetailContent() {
     return () => window.clearInterval(interval);
   }, []);
 
-  const schedulingEnabled = appSession?.features.scheduling ?? true;
+  const schedulingEnabled = appContext?.features.scheduling ?? true;
 
-  const actions = useMemo<CampaignActions>(() => {
+  const actions = useMemo<SessionActions>(() => {
     if (!detail) {
       return { list: [], windowEnded: false, windowFuture: false, windowContainsNow: false };
     }
-    const { campaign } = detail;
-    const startsMs = Date.parse(campaign.startsAt);
-    const endsMs = Date.parse(campaign.endsAt);
+    const { session } = detail;
+    const startsMs = Date.parse(session.startsAt);
+    const endsMs = Date.parse(session.endsAt);
     const windowContainsNow = startsMs <= nowMs && nowMs < endsMs;
     const windowFuture = startsMs > nowMs;
     const windowEnded = endsMs <= nowMs;
 
-    if (campaign.status === 'draft') {
+    if (session.status === 'draft') {
       const list: ActionButtonItem[] = [];
 
       if (windowContainsNow) {
@@ -242,26 +230,26 @@ function CampaignDetailContent() {
           icon: Megaphone,
           pending: {
             action: 'publish',
-            title: 'Publish this campaign now?',
-            description: `“${campaign.title}” will become visible on your storefront immediately.`,
+            title: 'Publish this session now?',
+            description: `“${session.title}” will become visible on your public schedule immediately.`,
             confirmLabel: 'Publish now',
-            successTitle: 'Campaign is live',
-            successDescription: `“${campaign.title}” is now visible on your storefront.`,
+            successTitle: 'Session is live',
+            successDescription: `“${session.title}” is now visible on your public schedule.`,
           },
         });
       } else if (windowFuture && schedulingEnabled) {
         list.push({
           kind: 'action',
-          label: 'Schedule campaign',
+          label: 'Schedule session',
           variant: 'primary',
           icon: CalendarClock,
           pending: {
             action: 'schedule',
-            title: 'Schedule this campaign?',
-            description: `“${campaign.title}” will go live automatically on ${formatDateTime(campaign.startsAt, { year: true })}.`,
-            confirmLabel: 'Schedule campaign',
-            successTitle: 'Campaign scheduled',
-            successDescription: `“${campaign.title}” will go live automatically on its start date.`,
+            title: 'Schedule this session?',
+            description: `“${session.title}” will go live automatically on ${formatDateTime(session.startsAt, { year: true })}.`,
+            confirmLabel: 'Schedule session',
+            successTitle: 'Session scheduled',
+            successDescription: `“${session.title}” will go live automatically on its start date.`,
           },
         });
       }
@@ -269,24 +257,24 @@ function CampaignDetailContent() {
       list.push({ kind: 'edit', label: 'Edit draft', variant: 'secondary', icon: Pencil });
       list.push({
         kind: 'action',
-        label: 'Cancel campaign',
+        label: 'Cancel session',
         variant: 'danger',
         icon: XCircle,
         pending: {
           action: 'cancel',
-          title: 'Cancel this campaign?',
+          title: 'Cancel this session?',
           description:
-            'It will never go live and this cannot be undone. You can always create a new campaign instead.',
-          confirmLabel: 'Cancel campaign',
+            'It will never go live and this cannot be undone. You can always create a new session instead.',
+          confirmLabel: 'Cancel session',
           destructive: true,
-          successTitle: 'Campaign cancelled',
-          successDescription: `“${campaign.title}” was cancelled before launch.`,
+          successTitle: 'Session cancelled',
+          successDescription: `“${session.title}” was cancelled before launch.`,
         },
       });
       return { list, windowEnded, windowFuture, windowContainsNow };
     }
 
-    if (campaign.status === 'scheduled') {
+    if (session.status === 'scheduled') {
       return {
         list: [
           {
@@ -295,28 +283,28 @@ function CampaignDetailContent() {
             variant: 'secondary' as const,
             icon: Undo2,
             pending: {
-              action: 'unschedule' as CampaignAction,
-              title: 'Move this campaign back to draft?',
+              action: 'unschedule' as SessionAction,
+              title: 'Move this session back to draft?',
               description:
                 'It will stop being scheduled. You can edit it, schedule it again or publish it later.',
               confirmLabel: 'Move to draft',
-              successTitle: 'Campaign moved to draft',
-              successDescription: `“${campaign.title}” is a draft again.`,
+              successTitle: 'Session moved to draft',
+              successDescription: `“${session.title}” is a draft again.`,
             },
           },
           {
             kind: 'action' as const,
-            label: 'Cancel campaign',
+            label: 'Cancel session',
             variant: 'danger' as const,
             icon: XCircle,
             pending: {
-              action: 'cancel' as CampaignAction,
-              title: 'Cancel this campaign?',
-              description: `“${campaign.title}” is scheduled and will never go live. This cannot be undone.`,
-              confirmLabel: 'Cancel campaign',
+              action: 'cancel' as SessionAction,
+              title: 'Cancel this session?',
+              description: `“${session.title}” is scheduled and will never go live. This cannot be undone.`,
+              confirmLabel: 'Cancel session',
               destructive: true,
-              successTitle: 'Campaign cancelled',
-              successDescription: `“${campaign.title}” was cancelled before launch.`,
+              successTitle: 'Session cancelled',
+              successDescription: `“${session.title}” was cancelled before launch.`,
             },
           },
         ],
@@ -326,22 +314,22 @@ function CampaignDetailContent() {
       };
     }
 
-    if (campaign.status === 'active') {
+    if (session.status === 'active') {
       return {
         list: [
           {
             kind: 'action' as const,
-            label: 'End campaign',
+            label: 'End session',
             variant: 'danger' as const,
             icon: Power,
             pending: {
-              action: 'end' as CampaignAction,
-              title: 'End this campaign now?',
-              description: `“${campaign.title}” will be removed from your storefront immediately. Ending a campaign cannot be undone; create a new campaign to run another offer.`,
-              confirmLabel: 'End campaign',
+              action: 'end' as SessionAction,
+              title: 'End this session now?',
+              description: `“${session.title}” will be removed from your public schedule immediately. Ending a session cannot be undone; create a new session to run another workshop.`,
+              confirmLabel: 'End session',
               destructive: true,
-              successTitle: 'Campaign ended',
-              successDescription: `“${campaign.title}” is no longer visible on your storefront.`,
+              successTitle: 'Session ended',
+              successDescription: `“${session.title}” is no longer visible on your public schedule.`,
             },
           },
         ],
@@ -355,14 +343,14 @@ function CampaignDetailContent() {
   }, [detail, nowMs, schedulingEnabled]);
 
   const confirmPendingAction = async () => {
-    if (!pending || !merchantId || !detail) return;
+    if (!pending || !workspaceId || !detail) return;
     const action = pending.action;
     try {
       setBusyAction(action);
       setActionError(null);
-      await apiFetch<CampaignMutationResponse>(`/api/v1/campaigns/${detail.campaign.id}/actions`, {
+      await apiFetch<SessionMutationResponse>(`/api/v1/sessions/${detail.session.id}/actions`, {
         method: 'POST',
-        merchantId,
+        workspaceId,
         body: { action },
       });
       toast({
@@ -376,7 +364,7 @@ function CampaignDetailContent() {
       const apiError = caught as ApiClientError;
       const problem = {
         title: apiError.problem?.title ?? 'Action failed',
-        detail: apiError.problem?.detail ?? 'The campaign could not be updated. Please try again.',
+        detail: apiError.problem?.detail ?? 'The session could not be updated. Please try again.',
       };
       setActionError(problem);
       toast({ variant: 'error', title: problem.title, description: problem.detail });
@@ -392,20 +380,20 @@ function CampaignDetailContent() {
     return (
       <div className="space-y-5">
         <Link
-          href="/campaigns"
+          href="/sessions"
           className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-ink"
         >
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-          Back to campaigns
+          Back to sessions
         </Link>
         {error?.status === 404 ? (
           <div className="glass-card rounded-3xl p-8 text-center">
-            <h1 className="text-xl font-semibold text-ink">Campaign not found</h1>
+            <h1 className="text-xl font-semibold text-ink">Session not found</h1>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-              This campaign does not exist in your workspace, or the link is out of date.
+              This session does not exist in your workspace, or the link is out of date.
             </p>
-            <Link href="/campaigns" className={buttonStyles('primary', 'md', 'mt-5')}>
-              View all campaigns
+            <Link href="/sessions" className={buttonStyles('primary', 'md', 'mt-5')}>
+              View all sessions
             </Link>
           </div>
         ) : (
@@ -418,69 +406,69 @@ function CampaignDetailContent() {
     );
   }
 
-  const { campaign, events } = detail;
+  const { session, events } = detail;
   const createdEvent = events.find((event) => event.type === 'created');
-  const progress = percentElapsed(campaign.startsAt, campaign.endsAt, nowMs);
-  const startsMs = Date.parse(campaign.startsAt);
-  const endsMs = Date.parse(campaign.endsAt);
+  const progress = percentElapsed(session.startsAt, session.endsAt, nowMs);
+  const startsMs = Date.parse(session.startsAt);
+  const endsMs = Date.parse(session.endsAt);
   const timingHint =
-    campaign.status === 'active'
-      ? `Live · ends ${formatCountdown(campaign.endsAt, nowMs)}`
-      : campaign.status === 'scheduled'
-        ? `Goes live ${formatCountdown(campaign.startsAt, nowMs)}`
-        : campaign.status === 'draft'
+    session.status === 'active'
+      ? `Live · ends ${formatCountdown(session.endsAt, nowMs)}`
+      : session.status === 'scheduled'
+        ? `Goes live ${formatCountdown(session.startsAt, nowMs)}`
+        : session.status === 'draft'
           ? startsMs > nowMs
             ? schedulingEnabled
-              ? `Window starts ${formatCountdown(campaign.startsAt, nowMs)}`
+              ? `Window starts ${formatCountdown(session.startsAt, nowMs)}`
               : 'Scheduling is in dark launch for this workspace'
             : endsMs <= nowMs
-              ? 'The campaign window has already ended — edit the draft to pick new dates'
+              ? 'The session window has already ended — edit the draft to pick new dates'
               : 'Window includes right now — ready to publish'
-          : campaign.status === 'ended'
-            ? `Ended ${formatRelative(campaign.endedAt ?? campaign.endsAt, nowMs)}`
-            : `Cancelled ${formatRelative(campaign.updatedAt, nowMs)}`;
+          : session.status === 'ended'
+            ? `Ended ${formatRelative(session.endedAt ?? session.endsAt, nowMs)}`
+            : `Cancelled ${formatRelative(session.updatedAt, nowMs)}`;
 
   return (
     <div className="space-y-6 animate-rise">
       <Link
-        href="/campaigns"
+        href="/sessions"
         className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-ink"
       >
         <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-        All campaigns
+        All sessions
       </Link>
 
       {/* Header */}
       <section className="glass-card relative overflow-hidden rounded-3xl p-6 sm:p-7">
         <div
           className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full opacity-25 blur-3xl"
-          style={{ backgroundColor: campaign.categoryInfo.accent }}
+          style={{ backgroundColor: session.trackInfo.accent }}
           aria-hidden="true"
         />
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={campaign.status} />
-              <CategoryChip category={campaign.categoryInfo} />
-              <DiscountChip type={campaign.discountType} value={campaign.discountValue} />
+              <StatusBadge status={session.status} />
+              <TrackChip track={session.trackInfo} />
+              <CapacityChip capacity={session.capacity} />
             </div>
             <h1 className="mt-4 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-              {campaign.title}
+              {session.title}
             </h1>
-            {campaign.description ? (
+            {session.description ? (
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-                {campaign.description}
+                {session.description}
               </p>
             ) : null}
             <p className="mt-4 text-xs text-faint">
-              Created {formatDateTime(campaign.createdAt, { year: true })}
+              Created {formatDateTime(session.createdAt, { year: true })}
               {createdEvent ? ` by ${createdEvent.actor}` : ''} · Updated{' '}
-              {formatRelative(campaign.updatedAt, nowMs)}
+              {formatRelative(session.updatedAt, nowMs)}
             </p>
             <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-slate-300">
-              {campaign.status === 'active' ? (
+              {session.status === 'active' ? (
                 <Zap aria-hidden="true" className="h-4 w-4 text-emerald-300" />
-              ) : campaign.status === 'scheduled' ? (
+              ) : session.status === 'scheduled' ? (
                 <CalendarClock aria-hidden="true" className="h-4 w-4 text-amber-300" />
               ) : (
                 <Clock aria-hidden="true" className="h-4 w-4 text-faint" />
@@ -496,7 +484,7 @@ function CampaignDetailContent() {
                 return (
                   <Link
                     key={item.label}
-                    href={`/campaigns/edit?id=${campaign.id}`}
+                    href={`/sessions/edit?id=${session.id}`}
                     className={buttonStyles(item.variant)}
                   >
                     <Icon aria-hidden="true" className="h-4 w-4" />
@@ -519,7 +507,7 @@ function CampaignDetailContent() {
             })}
             {actions.list.length === 0 ? (
               <p className="rounded-xl border border-line bg-white/[0.02] px-4 py-3 text-center text-sm text-muted">
-                This campaign is read-only.
+                This session is read-only.
               </p>
             ) : null}
           </div>
@@ -530,38 +518,35 @@ function CampaignDetailContent() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="space-y-6">
-          {/* Offer */}
+          {/* Capacity */}
           <section className="glass-card rounded-3xl p-5 sm:p-6">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-faint">
               <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
-              The offer
+              The session
             </div>
             <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <div className="flex items-baseline gap-2">
                   <span className="bg-gradient-to-r from-white via-[#cfc8ff] to-[#8b7bff] bg-clip-text font-mono text-5xl font-semibold tracking-tight text-transparent sm:text-6xl">
-                    {formatDiscountBadge(campaign.discountType, campaign.discountValue).replace(
-                      ' OFF',
-                      '',
-                    )}
+                    {session.capacity}
                   </span>
-                  <span className="text-lg font-medium text-muted">off</span>
+                  <span className="text-lg font-medium text-muted">
+                    {session.capacity === 1 ? 'seat' : 'seats'}
+                  </span>
                 </div>
                 <p className="mt-2 text-sm font-medium text-slate-200">
-                  {OFFER_COPY[campaign.discountType].title} · {campaign.categoryInfo.label}
+                  {session.trackInfo.label} workshop · {formatSeats(session.capacity)} available
                 </p>
                 <p className="mt-1 max-w-md text-sm leading-relaxed text-muted">
-                  {OFFER_COPY[campaign.discountType].helper}
+                  Seats attendees can book while this session is live on the public schedule.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <span className="rounded-full border border-line px-3 py-1 text-xs text-muted">
-                  {campaign.discountType === 'percentage'
-                    ? `${campaign.discountValue}%`
-                    : `$${(campaign.discountValue / 100).toFixed(2)}`}
+                  {formatSeats(session.capacity)}
                 </span>
                 <span className="rounded-full border border-line px-3 py-1 text-xs text-muted">
-                  {campaign.categoryInfo.label}
+                  {session.trackInfo.label}
                 </span>
               </div>
             </div>
@@ -576,7 +561,7 @@ function CampaignDetailContent() {
                   Activity
                 </h2>
                 <p className="mt-0.5 text-sm text-muted">
-                  Every status change is recorded for this campaign.
+                  Every status change is recorded for this session.
                 </p>
               </div>
               <span className="rounded-full border border-line px-2.5 py-1 text-xs text-faint">
@@ -601,7 +586,7 @@ function CampaignDetailContent() {
                     Starts
                   </p>
                   <p className="mt-1.5 text-sm font-medium text-slate-100">
-                    {formatDateTime(campaign.startsAt, { year: true })}
+                    {formatDateTime(session.startsAt, { year: true })}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-line bg-white/[0.02] p-3.5">
@@ -609,15 +594,15 @@ function CampaignDetailContent() {
                     Ends
                   </p>
                   <p className="mt-1.5 text-sm font-medium text-slate-100">
-                    {formatDateTime(campaign.endsAt, { year: true })}
+                    {formatDateTime(session.endsAt, { year: true })}
                   </p>
                 </div>
               </div>
               <div className="flex items-center justify-between text-xs text-faint">
-                <span>{formatDateRange(campaign.startsAt, campaign.endsAt)}</span>
-                <span>{durationDays(campaign.startsAt, campaign.endsAt)} days</span>
+                <span>{formatDateRange(session.startsAt, session.endsAt)}</span>
+                <span>{durationDays(session.startsAt, session.endsAt)} days</span>
               </div>
-              {campaign.status === 'active' ? (
+              {session.status === 'active' ? (
                 <div>
                   <div className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
                     <div
@@ -626,18 +611,18 @@ function CampaignDetailContent() {
                     />
                   </div>
                   <p className="mt-2 text-xs text-muted">
-                    {progress}% of the campaign window has elapsed · ends{' '}
-                    {formatCountdown(campaign.endsAt, nowMs)}
+                    {progress}% of the session window has elapsed · ends{' '}
+                    {formatCountdown(session.endsAt, nowMs)}
                   </p>
                 </div>
               ) : null}
-              {campaign.status === 'scheduled' ? (
+              {session.status === 'scheduled' ? (
                 <p className="rounded-xl border border-amber-300/20 bg-amber-400/[0.07] px-3.5 py-2.5 text-xs leading-relaxed text-amber-100">
-                  Activates automatically {formatCountdown(campaign.startsAt, nowMs)}. No action
+                  Activates automatically {formatCountdown(session.startsAt, nowMs)}. No action
                   needed.
                 </p>
               ) : null}
-              {campaign.status === 'draft' && startsMs > nowMs && !schedulingEnabled ? (
+              {session.status === 'draft' && startsMs > nowMs && !schedulingEnabled ? (
                 <p className="rounded-xl border border-amber-300/20 bg-amber-400/[0.07] px-3.5 py-2.5 text-xs leading-relaxed text-amber-100">
                   Scheduling is in dark launch for this workspace. Edit the draft to move the start
                   date to now or earlier if you want to publish it immediately.
@@ -654,40 +639,36 @@ function CampaignDetailContent() {
             </h2>
             <dl className="mt-2 divide-y divide-line/60">
               <InfoRow label="Status">
-                <StatusBadge status={campaign.status} />
+                <StatusBadge status={session.status} />
               </InfoRow>
-              <InfoRow label="Category">
-                <CategoryChip category={campaign.categoryInfo} />
+              <InfoRow label="Track">
+                <TrackChip track={session.trackInfo} />
               </InfoRow>
-              <InfoRow label="Created">
-                {formatDateTime(campaign.createdAt, { year: true })}
-              </InfoRow>
-              <InfoRow label="Updated">
-                {formatDateTime(campaign.updatedAt, { year: true })}
-              </InfoRow>
-              {campaign.endedAt ? (
-                <InfoRow label="Ended">{formatDateTime(campaign.endedAt, { year: true })}</InfoRow>
+              <InfoRow label="Created">{formatDateTime(session.createdAt, { year: true })}</InfoRow>
+              <InfoRow label="Updated">{formatDateTime(session.updatedAt, { year: true })}</InfoRow>
+              {session.endedAt ? (
+                <InfoRow label="Ended">{formatDateTime(session.endedAt, { year: true })}</InfoRow>
               ) : null}
-              <InfoRow label="Campaign ID">
-                <span className="break-all font-mono text-xs text-muted">{campaign.id}</span>
+              <InfoRow label="Session ID">
+                <span className="break-all font-mono text-xs text-muted">{session.id}</span>
               </InfoRow>
             </dl>
           </section>
 
-          {/* Storefront shortcut */}
+          {/* Schedule shortcut */}
           <section className="glass-card rounded-3xl p-5 sm:p-6">
             <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
               <Store aria-hidden="true" className="h-4 w-4 text-accent" />
-              Storefront
+              Schedule
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              {campaign.status === 'active'
-                ? 'This campaign is live and visible to shoppers right now.'
-                : 'Only live campaigns are visible to shoppers on your storefront.'}
+              {session.status === 'active'
+                ? 'This session is live and visible to attendees right now.'
+                : 'Only live sessions are visible to attendees on your schedule.'}
             </p>
-            <Link href="/storefront" className={buttonStyles('secondary', 'sm', 'mt-4')}>
+            <Link href="/schedule" className={buttonStyles('secondary', 'sm', 'mt-4')}>
               <Eye aria-hidden="true" className="h-4 w-4" />
-              Preview storefront
+              Preview schedule
             </Link>
           </section>
         </div>
@@ -707,7 +688,7 @@ function CampaignDetailContent() {
               onClick={() => setPending(null)}
               disabled={busyAction !== null}
             >
-              Keep campaign
+              Keep session
             </Button>
             <Button
               variant={pending?.destructive ? 'danger' : 'primary'}
@@ -723,10 +704,10 @@ function CampaignDetailContent() {
   );
 }
 
-export default function CampaignDetailPage() {
+export default function SessionDetailPage() {
   return (
     <Suspense fallback={<DetailSkeleton />}>
-      <CampaignDetailContent />
+      <SessionDetailContent />
     </Suspense>
   );
 }

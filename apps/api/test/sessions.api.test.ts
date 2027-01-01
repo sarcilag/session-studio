@@ -3,28 +3,27 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PROBLEM_TYPES } from '@mcp/shared';
 import { DAY_MS, HOUR_MS, TEST_NOW, iso, setupTestApi, type TestApi } from './helpers';
 
-const LUMEN = { 'x-merchant-id': 'lumen', 'x-actor': 'Maya Chen' };
-const ATELIER = { 'x-merchant-id': 'atelier', 'x-actor': 'Diego Ríos' };
+const NORTHSTAR = { 'x-workspace-id': 'northstar', 'x-actor': 'Maya Chen' };
+const HARBOR = { 'x-workspace-id': 'harbor', 'x-actor': 'Diego Ríos' };
 
 function payload(overrides: Record<string, unknown> = {}) {
   return {
-    title: 'Spring Audio Sale',
-    description: '20% off audio',
-    category: 'electronics',
-    discountType: 'percentage',
-    discountValue: 20,
-    startsAt: iso(DAY_MS),
-    endsAt: iso(10 * DAY_MS),
+    title: 'Spring SQL Workshop',
+    description: 'Hands-on queries and window functions',
+    track: 'data',
+    capacity: 25,
+    startsAt: iso(13 * DAY_MS),
+    endsAt: iso(18 * DAY_MS),
     ...overrides,
   };
 }
 
-async function listCampaigns(
+async function listSessions(
   api: TestApi,
   headers: Record<string, string>,
   query = '',
 ): Promise<{ items: Array<Record<string, unknown>>; nextCursor: string | null }> {
-  const response = await request(api.app).get(`/api/v1/campaigns${query}`).set(headers).expect(200);
+  const response = await request(api.app).get(`/api/v1/sessions${query}`).set(headers).expect(200);
   return response.body;
 }
 
@@ -40,38 +39,40 @@ describe('Domain API', () => {
       api = await setupTestApi();
     });
 
-    it('exposes a health endpoint', async () => {
-      const response = await request(api.app).get('/health').expect(200);
-      expect(response.body).toEqual({ status: 'ok', service: 'api' });
+    it('exposes a health endpoint on /health and /', async () => {
+      const health = await request(api.app).get('/health').expect(200);
+      expect(health.body).toEqual({ status: 'ok', service: 'api' });
+      const root = await request(api.app).get('/').expect(200);
+      expect(root.body).toEqual({ status: 'ok', service: 'api' });
     });
 
-    it('rejects missing or unknown merchant context with RFC 9457 problems', async () => {
-      const missing = await request(api.app).get('/api/v1/campaigns').expect(400);
+    it('rejects missing or unknown workspace context with RFC 9457 problems', async () => {
+      const missing = await request(api.app).get('/api/v1/sessions').expect(400);
       expect(missing.headers['content-type']).toMatch(/application\/problem\+json/);
       expect(missing.body).toMatchObject({
         type: PROBLEM_TYPES.badRequest,
-        title: 'Missing merchant context',
+        title: 'Missing workspace context',
         status: 400,
-        instance: '/api/v1/campaigns',
+        instance: '/api/v1/sessions',
       });
       expect(typeof missing.body.requestId).toBe('string');
 
       const unknown = await request(api.app)
-        .get('/api/v1/campaigns')
-        .set('x-merchant-id', 'not-a-merchant')
+        .get('/api/v1/sessions')
+        .set('x-workspace-id', 'not-a-workspace')
         .expect(400);
-      expect(unknown.body.title).toBe('Unknown merchant');
+      expect(unknown.body.title).toBe('Unknown workspace');
     });
 
-    it('lists only the merchant campaigns and reports a summary', async () => {
-      const page = await listCampaigns(api, LUMEN);
+    it('lists only the workspace sessions and reports a summary', async () => {
+      const page = await listSessions(api, NORTHSTAR);
       expect(page.items).toHaveLength(5);
-      expect(page.items.every((item) => item.merchantId === 'lumen')).toBe(true);
-      expect(page.items.map((item) => item.title)).not.toContain('New Season Edit');
+      expect(page.items.every((item) => item.workspaceId === 'northstar')).toBe(true);
+      expect(page.items.map((item) => item.title)).not.toContain('Design Systems Bootcamp');
 
       const summary = await request(api.app)
-        .get('/api/v1/campaigns/summary')
-        .set(LUMEN)
+        .get('/api/v1/sessions/summary')
+        .set(NORTHSTAR)
         .expect(200);
       expect(summary.body).toEqual({
         total: 5,
@@ -79,44 +80,44 @@ describe('Domain API', () => {
       });
     });
 
-    it('filters by status, category and full-text search', async () => {
-      const active = await listCampaigns(api, LUMEN, '?status=active');
-      expect(active.items.map((item) => item.title)).toEqual(['Winter Audio Drop']);
+    it('filters by status, track and full-text search', async () => {
+      const active = await listSessions(api, NORTHSTAR, '?status=active');
+      expect(active.items.map((item) => item.title)).toEqual(['Hands-on Analytics with SQL']);
 
-      const home = await listCampaigns(api, LUMEN, '?category=home');
-      expect(home.items.map((item) => item.title).sort()).toEqual([
-        'Flash Sale Test',
-        'Smart Home Refresh',
+      const product = await listSessions(api, NORTHSTAR, '?track=product');
+      expect(product.items.map((item) => item.title).sort()).toEqual([
+        'Product Discovery Sprint',
+        'SQL Office Hours (pilot)',
       ]);
 
-      const audio = await listCampaigns(api, LUMEN, '?q=AUDIO');
-      expect(audio.items.map((item) => item.title).sort()).toEqual([
-        'Black Friday Audio',
-        'Winter Audio Drop',
+      const sql = await listSessions(api, NORTHSTAR, '?q=SQL');
+      expect(sql.items.map((item) => item.title).sort()).toEqual([
+        'Hands-on Analytics with SQL',
+        'SQL Office Hours (pilot)',
       ]);
 
-      const descriptionMatch = await listCampaigns(api, LUMEN, '?q=members');
+      const descriptionMatch = await listSessions(api, NORTHSTAR, '?q=assumptions');
       expect(descriptionMatch.items.map((item) => item.title)).toEqual([
-        'Member Preview: Noise-Cancelling',
+        'Product Discovery Sprint',
       ]);
     });
 
     it('paginates with an opaque cursor and never duplicates items', async () => {
-      const first = await listCampaigns(api, LUMEN, '?limit=2');
+      const first = await listSessions(api, NORTHSTAR, '?limit=2');
       expect(first.items).toHaveLength(2);
       expect(first.nextCursor).toBeTruthy();
 
-      const second = await listCampaigns(
+      const second = await listSessions(
         api,
-        LUMEN,
+        NORTHSTAR,
         `?limit=2&cursor=${encodeURIComponent(first.nextCursor ?? '')}`,
       );
       expect(second.items).toHaveLength(2);
       expect(second.nextCursor).toBeTruthy();
 
-      const third = await listCampaigns(
+      const third = await listSessions(
         api,
-        LUMEN,
+        NORTHSTAR,
         `?limit=2&cursor=${encodeURIComponent(second.nextCursor ?? '')}`,
       );
       expect(third.items).toHaveLength(1);
@@ -128,28 +129,28 @@ describe('Domain API', () => {
 
     it('rejects malformed cursors and invalid list queries', async () => {
       const badCursor = await request(api.app)
-        .get('/api/v1/campaigns?cursor=not-a-cursor')
-        .set(LUMEN)
+        .get('/api/v1/sessions?cursor=not-a-cursor')
+        .set(NORTHSTAR)
         .expect(400);
       expect(badCursor.body.title).toBe('Invalid pagination cursor');
 
       const badStatus = await request(api.app)
-        .get('/api/v1/campaigns?status=unknown')
-        .set(LUMEN)
+        .get('/api/v1/sessions?status=unknown')
+        .set(NORTHSTAR)
         .expect(422);
       expect(badStatus.body.type).toBe(PROBLEM_TYPES.validation);
       expect(badStatus.body.errors[0]?.path).toBe('status');
     });
 
-    it('returns campaign detail with its audit trail', async () => {
-      const active = await listCampaigns(api, LUMEN, '?status=active');
-      const campaignId = active.items[0]?.id as string;
+    it('returns session detail with its audit trail', async () => {
+      const active = await listSessions(api, NORTHSTAR, '?status=active');
+      const sessionId = active.items[0]?.id as string;
 
       const detail = await request(api.app)
-        .get(`/api/v1/campaigns/${campaignId}`)
-        .set(LUMEN)
+        .get(`/api/v1/sessions/${sessionId}`)
+        .set(NORTHSTAR)
         .expect(200);
-      expect(detail.body.campaign.title).toBe('Winter Audio Drop');
+      expect(detail.body.session.title).toBe('Hands-on Analytics with SQL');
       expect(detail.body.events.map((event: { type: string }) => event.type)).toEqual([
         'created',
         'published',
@@ -157,54 +158,54 @@ describe('Domain API', () => {
       expect(detail.body.events[0].actor).toBe('Maya Chen');
     });
 
-    it('hides other merchants campaigns and unknown ids behind 404', async () => {
-      const active = await listCampaigns(api, LUMEN, '?status=active');
-      const lumenCampaignId = active.items[0]?.id as string;
+    it('hides other workspaces sessions and unknown ids behind 404', async () => {
+      const active = await listSessions(api, NORTHSTAR, '?status=active');
+      const northstarSessionId = active.items[0]?.id as string;
 
       const read = await request(api.app)
-        .get(`/api/v1/campaigns/${lumenCampaignId}`)
-        .set(ATELIER)
+        .get(`/api/v1/sessions/${northstarSessionId}`)
+        .set(HARBOR)
         .expect(404);
       expect(read.body.type).toBe(PROBLEM_TYPES.notFound);
 
       await request(api.app)
-        .patch(`/api/v1/campaigns/${lumenCampaignId}`)
-        .set(ATELIER)
+        .patch(`/api/v1/sessions/${northstarSessionId}`)
+        .set(HARBOR)
         .send(payload())
         .expect(404);
 
       await request(api.app)
-        .post(`/api/v1/campaigns/${lumenCampaignId}/actions`)
-        .set(ATELIER)
+        .post(`/api/v1/sessions/${northstarSessionId}/actions`)
+        .set(HARBOR)
         .send({ action: 'end' })
         .expect(404);
 
       const unknown = await request(api.app)
-        .get('/api/v1/campaigns/00000000-0000-4000-8000-000000000000')
-        .set(LUMEN)
+        .get('/api/v1/sessions/00000000-0000-4000-8000-000000000000')
+        .set(NORTHSTAR)
         .expect(404);
-      expect(unknown.body.title).toBe('Campaign not found');
+      expect(unknown.body.title).toBe('Session not found');
 
       const malformed = await request(api.app)
-        .get('/api/v1/campaigns/not-a-uuid')
-        .set(LUMEN)
+        .get('/api/v1/sessions/not-a-uuid')
+        .set(NORTHSTAR)
         .expect(404);
-      expect(malformed.body.title).toBe('Campaign not found');
+      expect(malformed.body.title).toBe('Session not found');
 
-      const noRoute = await request(api.app).get('/api/v1/nope').set(LUMEN).expect(404);
+      const noRoute = await request(api.app).get('/api/v1/nope').set(NORTHSTAR).expect(404);
       expect(noRoute.body.type).toBe(PROBLEM_TYPES.notFound);
     });
 
     it('echoes the request id on responses and problems', async () => {
       const ok = await request(api.app)
-        .get('/api/v1/campaigns/summary')
-        .set(LUMEN)
+        .get('/api/v1/sessions/summary')
+        .set(NORTHSTAR)
         .set('x-request-id', 'req-abc-123')
         .expect(200);
       expect(ok.headers['x-request-id']).toBe('req-abc-123');
 
       const failure = await request(api.app)
-        .get('/api/v1/campaigns')
+        .get('/api/v1/sessions')
         .set('x-request-id', 'req-abc-123')
         .expect(400);
       expect(failure.body.requestId).toBe('req-abc-123');
@@ -213,8 +214,8 @@ describe('Domain API', () => {
 
     it('returns a problem document for malformed JSON bodies', async () => {
       const response = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .set('content-type', 'application/json')
         .send('{"title": ')
         .expect(400);
@@ -227,13 +228,12 @@ describe('Domain API', () => {
 
     it('returns 422 with every invalid field at once', async () => {
       const response = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .send({
           title: 'x',
-          category: 'toys',
-          discountType: 'percentage',
-          discountValue: 120,
+          track: 'marketing',
+          capacity: 700,
           startsAt: iso(10 * DAY_MS),
           endsAt: iso(DAY_MS),
         })
@@ -241,31 +241,30 @@ describe('Domain API', () => {
 
       expect(response.body.type).toBe(PROBLEM_TYPES.validation);
       const paths = (response.body.errors as Array<{ path: string }>).map((error) => error.path);
-      expect(paths).toEqual(
-        expect.arrayContaining(['title', 'category', 'discountValue', 'endsAt']),
-      );
+      expect(paths).toEqual(expect.arrayContaining(['title', 'track', 'capacity', 'endsAt']));
     });
 
     it('creates a draft, returns 201 + Location, and records the audit event', async () => {
       const created = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .send(
           payload({ title: 'Draft only', startsAt: iso(20 * DAY_MS), endsAt: iso(25 * DAY_MS) }),
         )
         .expect(201);
 
-      expect(created.headers.location).toBe(`/api/v1/campaigns/${created.body.campaign.id}`);
-      expect(created.body.campaign).toMatchObject({
+      expect(created.headers.location).toBe(`/api/v1/sessions/${created.body.session.id}`);
+      expect(created.body.session).toMatchObject({
         title: 'Draft only',
         status: 'draft',
-        merchantId: 'lumen',
+        workspaceId: 'northstar',
+        capacity: 25,
         endedAt: null,
       });
 
       const detail = await request(api.app)
-        .get(`/api/v1/campaigns/${created.body.campaign.id}`)
-        .set(LUMEN)
+        .get(`/api/v1/sessions/${created.body.session.id}`)
+        .set(NORTHSTAR)
         .expect(200);
       expect(detail.body.events).toHaveLength(1);
       expect(detail.body.events[0]).toMatchObject({
@@ -276,10 +275,10 @@ describe('Domain API', () => {
       });
     });
 
-    it('creates and schedules a campaign atomically when the window is valid', async () => {
+    it('creates and schedules a session atomically when the window is valid', async () => {
       const created = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .send(
           payload({
             title: 'Spring Preview',
@@ -290,10 +289,10 @@ describe('Domain API', () => {
         )
         .expect(201);
 
-      expect(created.body.campaign.status).toBe('scheduled');
+      expect(created.body.session.status).toBe('scheduled');
       const detail = await request(api.app)
-        .get(`/api/v1/campaigns/${created.body.campaign.id}`)
-        .set(LUMEN)
+        .get(`/api/v1/sessions/${created.body.session.id}`)
+        .set(NORTHSTAR)
         .expect(200);
       expect(detail.body.events.map((event: { type: string }) => event.type)).toEqual([
         'created',
@@ -301,12 +300,15 @@ describe('Domain API', () => {
       ]);
     });
 
-    it('rolls back the create when the requested intent overlaps another campaign', async () => {
-      const before = await request(api.app).get('/api/v1/campaigns/summary').set(LUMEN).expect(200);
+    it('rolls back the create when the requested intent overlaps another session', async () => {
+      const before = await request(api.app)
+        .get('/api/v1/sessions/summary')
+        .set(NORTHSTAR)
+        .expect(200);
 
       const conflict = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .send(
           payload({
             title: 'Overlap Attempt',
@@ -319,13 +321,16 @@ describe('Domain API', () => {
 
       expect(conflict.body).toMatchObject({
         type: PROBLEM_TYPES.overlapConflict,
-        title: 'Campaign overlaps another campaign',
+        title: 'Session overlaps another session',
       });
-      expect(conflict.body.detail).toMatch(/Winter Audio Drop/);
+      expect(conflict.body.detail).toMatch(/Hands-on Analytics with SQL/);
 
-      const after = await request(api.app).get('/api/v1/campaigns/summary').set(LUMEN).expect(200);
+      const after = await request(api.app)
+        .get('/api/v1/sessions/summary')
+        .set(NORTHSTAR)
+        .expect(200);
       expect(after.body).toEqual(before.body);
-      const leftovers = await listCampaigns(api, LUMEN, '?q=Overlap');
+      const leftovers = await listSessions(api, NORTHSTAR, '?q=Overlap');
       expect(leftovers.items).toHaveLength(0);
     });
 
@@ -338,39 +343,39 @@ describe('Domain API', () => {
       const key = 'idem-key-0001';
 
       const first = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .set('idempotency-key', key)
         .send(body)
         .expect(201);
       expect(first.headers['idempotency-replayed']).toBeUndefined();
 
       const replay = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .set('idempotency-key', key)
         .send(body)
         .expect(201);
       expect(replay.headers['idempotency-replayed']).toBe('true');
-      expect(replay.body.campaign.id).toBe(first.body.campaign.id);
+      expect(replay.body.session.id).toBe(first.body.session.id);
 
       const summary = await request(api.app)
-        .get('/api/v1/campaigns/summary')
-        .set(LUMEN)
+        .get('/api/v1/sessions/summary')
+        .set(NORTHSTAR)
         .expect(200);
       expect(summary.body.total).toBe(6);
 
       const conflict = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .set('idempotency-key', key)
         .send({ ...body, title: 'Different payload' })
         .expect(409);
       expect(conflict.body.type).toBe(PROBLEM_TYPES.idempotencyConflict);
 
       const shortKey = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .set('idempotency-key', 'short')
         .send(body)
         .expect(400);
@@ -378,94 +383,94 @@ describe('Domain API', () => {
     });
 
     it('enforces state conflicts and lets an operator reschedule, publish or cancel', async () => {
-      const scheduled = (await listCampaigns(api, LUMEN, '?status=scheduled')).items[0];
+      const scheduled = (await listSessions(api, NORTHSTAR, '?status=scheduled')).items[0];
       const scheduledId = scheduled?.id as string;
 
       const publishedFromScheduled = await request(api.app)
-        .post(`/api/v1/campaigns/${scheduledId}/actions`)
-        .set(LUMEN)
+        .post(`/api/v1/sessions/${scheduledId}/actions`)
+        .set(NORTHSTAR)
         .send({ action: 'publish' })
         .expect(409);
-      expect(publishedFromScheduled.body.title).toBe('Campaign cannot be published');
+      expect(publishedFromScheduled.body.title).toBe('Session cannot be published');
 
       const unscheduled = await request(api.app)
-        .post(`/api/v1/campaigns/${scheduledId}/actions`)
-        .set(LUMEN)
+        .post(`/api/v1/sessions/${scheduledId}/actions`)
+        .set(NORTHSTAR)
         .send({ action: 'unschedule' })
         .expect(200);
-      expect(unscheduled.body.campaign.status).toBe('draft');
+      expect(unscheduled.body.session.status).toBe('draft');
 
       const rescheduled = await request(api.app)
-        .post(`/api/v1/campaigns/${scheduledId}/actions`)
-        .set(LUMEN)
+        .post(`/api/v1/sessions/${scheduledId}/actions`)
+        .set(NORTHSTAR)
         .send({ action: 'schedule' })
         .expect(200);
-      expect(rescheduled.body.campaign.status).toBe('scheduled');
+      expect(rescheduled.body.session.status).toBe('scheduled');
 
       const cancelled = await request(api.app)
-        .post(`/api/v1/campaigns/${scheduledId}/actions`)
-        .set(LUMEN)
+        .post(`/api/v1/sessions/${scheduledId}/actions`)
+        .set(NORTHSTAR)
         .send({ action: 'cancel' })
         .expect(200);
-      expect(cancelled.body.campaign.status).toBe('cancelled');
+      expect(cancelled.body.session.status).toBe('cancelled');
 
       await request(api.app)
-        .post(`/api/v1/campaigns/${scheduledId}/actions`)
-        .set(LUMEN)
+        .post(`/api/v1/sessions/${scheduledId}/actions`)
+        .set(NORTHSTAR)
         .send({ action: 'cancel' })
         .expect(409);
 
-      const draft = (await listCampaigns(api, LUMEN, '?status=draft')).items[0];
+      const draft = (await listSessions(api, NORTHSTAR, '?status=draft')).items[0];
       const draftId = draft?.id as string;
       const publishFutureDraft = await request(api.app)
-        .post(`/api/v1/campaigns/${draftId}/actions`)
-        .set(LUMEN)
+        .post(`/api/v1/sessions/${draftId}/actions`)
+        .set(NORTHSTAR)
         .send({ action: 'publish' })
         .expect(409);
       expect(publishFutureDraft.body.detail).toMatch(/starts in the future/);
 
-      const active = (await listCampaigns(api, LUMEN, '?status=active')).items[0];
+      const active = (await listSessions(api, NORTHSTAR, '?status=active')).items[0];
       const activeId = active?.id as string;
       const ended = await request(api.app)
-        .post(`/api/v1/campaigns/${activeId}/actions`)
-        .set(LUMEN)
+        .post(`/api/v1/sessions/${activeId}/actions`)
+        .set(NORTHSTAR)
         .send({ action: 'end' })
         .expect(200);
-      expect(ended.body.campaign.status).toBe('ended');
-      expect(ended.body.campaign.endedAt).toBe(TEST_NOW.toISOString());
+      expect(ended.body.session.status).toBe('ended');
+      expect(ended.body.session.endedAt).toBe(TEST_NOW.toISOString());
 
       const endAgain = await request(api.app)
-        .post(`/api/v1/campaigns/${activeId}/actions`)
-        .set(LUMEN)
+        .post(`/api/v1/sessions/${activeId}/actions`)
+        .set(NORTHSTAR)
         .send({ action: 'end' })
         .expect(409);
       expect(endAgain.body.type).toBe(PROBLEM_TYPES.stateConflict);
     });
 
     it('blocks scheduling an overlapping draft until its dates stop overlapping', async () => {
-      // The seeded live electronics campaign runs from -2d to +12d. Drafts may overlap,
+      // The seeded live data-track session runs from -2d to +12d. Drafts may overlap,
       // so creating this draft is allowed; scheduling it is not.
       const created = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .send(
           payload({ title: 'Overlapping draft', startsAt: iso(DAY_MS), endsAt: iso(5 * DAY_MS) }),
         )
         .expect(201);
-      const createdId = created.body.campaign.id as string;
+      const createdId = created.body.session.id as string;
 
       const blocked = await request(api.app)
-        .post(`/api/v1/campaigns/${createdId}/actions`)
-        .set(LUMEN)
+        .post(`/api/v1/sessions/${createdId}/actions`)
+        .set(NORTHSTAR)
         .send({ action: 'schedule' })
         .expect(409);
       expect(blocked.body.type).toBe(PROBLEM_TYPES.overlapConflict);
-      expect(blocked.body.detail).toMatch(/Winter Audio Drop/);
+      expect(blocked.body.detail).toMatch(/Hands-on Analytics with SQL/);
 
-      // Move the window to start exactly when the live campaign ends (touching is allowed).
+      // Move the window to start exactly when the live session ends (touching is allowed).
       const shifted = await request(api.app)
-        .patch(`/api/v1/campaigns/${createdId}`)
-        .set(LUMEN)
+        .patch(`/api/v1/sessions/${createdId}`)
+        .set(NORTHSTAR)
         .send(
           payload({
             title: 'Overlapping draft',
@@ -474,79 +479,79 @@ describe('Domain API', () => {
           }),
         )
         .expect(200);
-      expect(shifted.body.campaign.startsAt).toBe(iso(12 * DAY_MS));
+      expect(shifted.body.session.startsAt).toBe(iso(12 * DAY_MS));
 
       const allowed = await request(api.app)
-        .post(`/api/v1/campaigns/${createdId}/actions`)
-        .set(LUMEN)
+        .post(`/api/v1/sessions/${createdId}/actions`)
+        .set(NORTHSTAR)
         .send({ action: 'schedule' })
         .expect(200);
-      expect(allowed.body.campaign.status).toBe('scheduled');
+      expect(allowed.body.session.status).toBe('scheduled');
     });
 
     it('edits a draft and rejects editing non-drafts', async () => {
-      const draft = (await listCampaigns(api, LUMEN, '?status=draft')).items[0];
+      const draft = (await listSessions(api, NORTHSTAR, '?status=draft')).items[0];
       const draftId = draft?.id as string;
 
       const updated = await request(api.app)
-        .patch(`/api/v1/campaigns/${draftId}`)
-        .set(LUMEN)
-        .send(payload({ title: 'Updated draft title', discountValue: 12 }))
+        .patch(`/api/v1/sessions/${draftId}`)
+        .set(NORTHSTAR)
+        .send(payload({ title: 'Updated draft title', capacity: 18 }))
         .expect(200);
-      expect(updated.body.campaign).toMatchObject({
+      expect(updated.body.session).toMatchObject({
         title: 'Updated draft title',
-        discountValue: 12,
+        capacity: 18,
         status: 'draft',
       });
 
       const detail = await request(api.app)
-        .get(`/api/v1/campaigns/${draftId}`)
-        .set(LUMEN)
+        .get(`/api/v1/sessions/${draftId}`)
+        .set(NORTHSTAR)
         .expect(200);
       const lastEvent = detail.body.events.at(-1);
       expect(lastEvent.type).toBe('updated');
       expect(lastEvent.note).toContain('title');
-      expect(lastEvent.note).toContain('discountValue');
+      expect(lastEvent.note).toContain('capacity');
 
-      const scheduled = (await listCampaigns(api, LUMEN, '?status=scheduled')).items[0];
+      const scheduled = (await listSessions(api, NORTHSTAR, '?status=scheduled')).items[0];
       const locked = await request(api.app)
-        .patch(`/api/v1/campaigns/${scheduled?.id as string}`)
-        .set(LUMEN)
+        .patch(`/api/v1/sessions/${scheduled?.id as string}`)
+        .set(NORTHSTAR)
         .send(payload())
         .expect(409);
-      expect(locked.body.title).toBe('Campaign is locked while scheduled');
+      expect(locked.body.title).toBe('Session is locked while scheduled');
 
       const invalid = await request(api.app)
-        .patch(`/api/v1/campaigns/${draftId}`)
-        .set(LUMEN)
-        .send(payload({ discountValue: 0 }))
+        .patch(`/api/v1/sessions/${draftId}`)
+        .set(NORTHSTAR)
+        .send(payload({ capacity: 0 }))
         .expect(422);
       expect(invalid.body.type).toBe(PROBLEM_TYPES.validation);
     });
 
-    it('reconciles scheduled and live campaigns as time passes', async () => {
+    it('reconciles scheduled and live sessions as time passes', async () => {
       const created = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .send(
           payload({
             title: 'Reconciliation Demo',
-            category: 'home',
+            track: 'product',
             startsAt: iso(2 * HOUR_MS),
             endsAt: iso(26 * HOUR_MS),
             intent: 'schedule',
           }),
         )
         .expect(201);
-      const id = created.body.campaign.id as string;
-      expect(created.body.campaign.status).toBe('scheduled');
+      const id = created.body.session.id as string;
+      expect(created.body.session.status).toBe('scheduled');
 
       api.advance(3 * HOUR_MS);
       const activated = await request(api.app)
-        .get(`/api/v1/campaigns/${id}`)
-        .set(LUMEN)
+        .get(`/api/v1/sessions/${id}`)
+        .set(NORTHSTAR)
         .expect(200);
-      expect(activated.body.campaign.status).toBe('active');
+      expect(activated.body.session.status).toBe('active');
       expect(activated.body.events.at(-1)).toMatchObject({
         type: 'activated',
         fromStatus: 'scheduled',
@@ -555,9 +560,9 @@ describe('Domain API', () => {
       });
 
       api.advance(30 * HOUR_MS);
-      const ended = await request(api.app).get(`/api/v1/campaigns/${id}`).set(LUMEN).expect(200);
-      expect(ended.body.campaign.status).toBe('ended');
-      expect(ended.body.campaign.endedAt).toBe(iso(26 * HOUR_MS));
+      const ended = await request(api.app).get(`/api/v1/sessions/${id}`).set(NORTHSTAR).expect(200);
+      expect(ended.body.session.status).toBe('ended');
+      expect(ended.body.session.endedAt).toBe(iso(26 * HOUR_MS));
       expect(ended.body.events.at(-1)).toMatchObject({
         type: 'ended',
         fromStatus: 'active',
@@ -575,15 +580,15 @@ describe('Domain API', () => {
 
     it('publishes immediately when the requested intent is publish and the window contains now', async () => {
       const created = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .send(payload({ startsAt: iso(-HOUR_MS), endsAt: iso(DAY_MS), intent: 'publish' }))
         .expect(201);
-      expect(created.body.campaign.status).toBe('active');
+      expect(created.body.session.status).toBe('active');
 
       const detail = await request(api.app)
-        .get(`/api/v1/campaigns/${created.body.campaign.id}`)
-        .set(LUMEN)
+        .get(`/api/v1/sessions/${created.body.session.id}`)
+        .set(NORTHSTAR)
         .expect(200);
       expect(detail.body.events.map((event: { type: string }) => event.type)).toEqual([
         'created',
@@ -593,8 +598,8 @@ describe('Domain API', () => {
 
     it('rejects publishing a window that has already ended', async () => {
       const response = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .send(
           payload({
             startsAt: iso(-10 * DAY_MS),
@@ -603,33 +608,33 @@ describe('Domain API', () => {
           }),
         )
         .expect(409);
-      expect(response.body.title).toBe('Campaign window has already ended');
+      expect(response.body.title).toBe('Session window has already ended');
     });
 
     it('rejects unknown action names with 422', async () => {
       const created = await request(api.app)
-        .post('/api/v1/campaigns')
-        .set(LUMEN)
+        .post('/api/v1/sessions')
+        .set(NORTHSTAR)
         .send(payload())
         .expect(201);
       const response = await request(api.app)
-        .post(`/api/v1/campaigns/${created.body.campaign.id}/actions`)
-        .set(LUMEN)
+        .post(`/api/v1/sessions/${created.body.session.id}/actions`)
+        .set(NORTHSTAR)
         .send({ action: 'launch-rocket' })
         .expect(422);
       expect(response.body.errors[0]?.path).toBe('action');
     });
 
-    it('returns an empty summary with zeros for a merchant with no campaigns', async () => {
+    it('returns an empty summary with zeros for a workspace with no sessions', async () => {
       const summary = await request(api.app)
-        .get('/api/v1/campaigns/summary')
-        .set(ATELIER)
+        .get('/api/v1/sessions/summary')
+        .set(HARBOR)
         .expect(200);
       expect(summary.body).toEqual({
         total: 0,
         byStatus: { draft: 0, scheduled: 0, active: 0, ended: 0, cancelled: 0 },
       });
-      const list = await listCampaigns(api, ATELIER);
+      const list = await listSessions(api, HARBOR);
       expect(list).toEqual({ items: [], nextCursor: null });
     });
   });

@@ -1,36 +1,34 @@
 import type { PGlite } from '@electric-sql/pglite';
-import type { CampaignStatus, CategoryId, DiscountType } from '@mcp/shared';
+import type { SessionStatus, TrackId } from '@mcp/shared';
 import type { Db } from './db';
-import { CampaignRepository } from './repository';
+import { SessionRepository } from './repository';
 
 interface SeedSpec {
-  merchantId: string;
+  workspaceId: string;
   actor: string;
   title: string;
   description: string;
-  category: CategoryId;
-  discountType: DiscountType;
-  discountValue: number;
+  track: TrackId;
+  capacity: number;
   /** Dates and lifecycle timestamps are offsets in hours relative to "now". */
   startsAtH: number;
   endsAtH: number;
   createdH: number;
-  status: CampaignStatus;
+  status: SessionStatus;
   publishedH?: number;
   scheduledH?: number;
   cancelledH?: number;
 }
 
 const SEED_SPECS: SeedSpec[] = [
-  // ── Lumen Home & Tech (operator: Maya Chen) ──────────────────────────────
+  // ── Northstar Academy (operator: Maya Chen) ──────────────────────────────
   {
-    merchantId: 'lumen',
+    workspaceId: 'northstar',
     actor: 'Maya Chen',
-    title: 'Winter Audio Drop',
-    description: '20% off headphones, earbuds and speakers for the winter season.',
-    category: 'electronics',
-    discountType: 'percentage',
-    discountValue: 20,
+    title: 'Hands-on Analytics with SQL',
+    description: 'A practical workshop on window functions, CTEs and query tuning for analysts.',
+    track: 'data',
+    capacity: 40,
     startsAtH: -48,
     endsAtH: 288,
     createdH: -216,
@@ -38,13 +36,13 @@ const SEED_SPECS: SeedSpec[] = [
     status: 'active',
   },
   {
-    merchantId: 'lumen',
+    workspaceId: 'northstar',
     actor: 'Maya Chen',
-    title: 'Smart Home Refresh',
-    description: '15% off smart plugs, bulbs and sensors to start the year connected.',
-    category: 'home',
-    discountType: 'percentage',
-    discountValue: 15,
+    title: 'Product Discovery Sprint',
+    description:
+      'A two-day sprint to map assumptions, interviews and opportunity areas for a new feature.',
+    track: 'product',
+    capacity: 30,
     startsAtH: 72,
     endsAtH: 240,
     createdH: -24,
@@ -52,26 +50,26 @@ const SEED_SPECS: SeedSpec[] = [
     status: 'scheduled',
   },
   {
-    merchantId: 'lumen',
+    workspaceId: 'northstar',
     actor: 'Maya Chen',
-    title: 'Member Preview: Noise-Cancelling',
-    description: 'Early access for members: 10% off the next noise-cancelling launch.',
-    category: 'electronics',
-    discountType: 'percentage',
-    discountValue: 10,
+    title: 'Prompt Engineering for Analysts',
+    description:
+      'Early draft: practical prompting patterns and guardrails for reporting workflows.',
+    track: 'data',
+    capacity: 24,
     startsAtH: 336,
     endsAtH: 504,
     createdH: -4,
     status: 'draft',
   },
   {
-    merchantId: 'lumen',
+    workspaceId: 'northstar',
     actor: 'Maya Chen',
-    title: 'Black Friday Audio',
-    description: '$25 off select audio bundles for Black Friday.',
-    category: 'electronics',
-    discountType: 'fixed',
-    discountValue: 2500,
+    title: 'Dashboard Design Intensive',
+    description:
+      'From raw metrics to a clear management dashboard: layout, chart choice and accessibility.',
+    track: 'data',
+    capacity: 20,
     startsAtH: -960,
     endsAtH: -240,
     createdH: -1320,
@@ -79,28 +77,27 @@ const SEED_SPECS: SeedSpec[] = [
     status: 'ended',
   },
   {
-    merchantId: 'lumen',
+    workspaceId: 'northstar',
     actor: 'Maya Chen',
-    title: 'Flash Sale Test',
-    description: 'Internal test campaign — never launched.',
-    category: 'home',
-    discountType: 'percentage',
-    discountValue: 30,
+    title: 'SQL Office Hours (pilot)',
+    description: 'Internal pilot session — never published.',
+    track: 'product',
+    capacity: 15,
     startsAtH: 144,
     endsAtH: 192,
     createdH: -144,
     cancelledH: -120,
     status: 'cancelled',
   },
-  // ── Atelier Norte (operator: Diego Ríos) ─────────────────────────────────
+  // ── Harbor Design Lab (operator: Diego Ríos) ─────────────────────────────
   {
-    merchantId: 'atelier',
+    workspaceId: 'harbor',
     actor: 'Diego Ríos',
-    title: 'New Season Edit',
-    description: '25% off new arrivals in outerwear and knitwear.',
-    category: 'fashion',
-    discountType: 'percentage',
-    discountValue: 25,
+    title: 'Design Systems Bootcamp',
+    description:
+      'Build a token-driven component library and learn how to document it for product teams.',
+    track: 'design',
+    capacity: 35,
     startsAtH: -24,
     endsAtH: 336,
     createdH: -120,
@@ -108,13 +105,13 @@ const SEED_SPECS: SeedSpec[] = [
     status: 'active',
   },
   {
-    merchantId: 'atelier',
+    workspaceId: 'harbor',
     actor: 'Diego Ríos',
-    title: 'Beauty Weekend',
-    description: '$10 off orders over $60 in skincare and fragrance.',
-    category: 'beauty',
-    discountType: 'fixed',
-    discountValue: 1000,
+    title: 'Feedback that Lands',
+    description:
+      'Practice giving specific, kind and actionable feedback in a hands-on leadership lab.',
+    track: 'leadership',
+    capacity: 25,
     startsAtH: 120,
     endsAtH: 192,
     createdH: -48,
@@ -122,26 +119,24 @@ const SEED_SPECS: SeedSpec[] = [
     status: 'scheduled',
   },
   {
-    merchantId: 'atelier',
+    workspaceId: 'harbor',
     actor: 'Diego Ríos',
-    title: 'Loyalty Early Access',
-    description: 'Members get 15% off the spring capsule before anyone else.',
-    category: 'fashion',
-    discountType: 'percentage',
-    discountValue: 15,
+    title: 'Portfolio Reviews: Product Design',
+    description: 'Small-group portfolio critique for designers preparing for product interviews.',
+    track: 'design',
+    capacity: 12,
     startsAtH: 480,
     endsAtH: 648,
     createdH: -3,
     status: 'draft',
   },
   {
-    merchantId: 'atelier',
+    workspaceId: 'harbor',
     actor: 'Diego Ríos',
-    title: 'Summer Linen Capsule',
-    description: '20% off the linen collection at the end of the season.',
-    category: 'fashion',
-    discountType: 'percentage',
-    discountValue: 20,
+    title: 'Facilitation Foundations',
+    description: 'Workshop on running inclusive, high-energy sessions for remote teams.',
+    track: 'design',
+    capacity: 30,
     startsAtH: -1440,
     endsAtH: -720,
     createdH: -1680,
@@ -154,39 +149,38 @@ function offset(now: Date, hours: number): string {
   return new Date(now.getTime() + hours * 3_600_000).toISOString();
 }
 
-async function seedOne(repo: CampaignRepository, tx: Db, spec: SeedSpec, now: Date): Promise<void> {
+async function seedOne(repo: SessionRepository, tx: Db, spec: SeedSpec, now: Date): Promise<void> {
   const createdAt = offset(now, spec.createdH);
-  let campaign = await repo.insertCampaign(tx, {
-    merchantId: spec.merchantId,
+  let current = await repo.insertSession(tx, {
+    workspaceId: spec.workspaceId,
     title: spec.title,
     description: spec.description,
-    category: spec.category,
-    discountType: spec.discountType,
-    discountValue: spec.discountValue,
+    track: spec.track,
+    capacity: spec.capacity,
     startsAt: offset(now, spec.startsAtH),
     endsAt: offset(now, spec.endsAtH),
     createdAt,
   });
 
   await repo.insertEvent(tx, {
-    campaignId: campaign.id,
+    sessionId: current.id,
     type: 'created',
     fromStatus: null,
     toStatus: 'draft',
     actor: spec.actor,
-    note: 'Seeded demo campaign',
+    note: 'Seeded demo session',
     createdAt,
   });
 
   if (spec.status === 'scheduled') {
     const at = offset(now, spec.scheduledH ?? spec.createdH + 1);
-    const updated = await repo.updateStatus(tx, campaign.id, 'draft', {
+    const updated = await repo.updateStatus(tx, current.id, 'draft', {
       status: 'scheduled',
       updatedAt: at,
     });
-    if (updated) campaign = updated;
+    if (updated) current = updated;
     await repo.insertEvent(tx, {
-      campaignId: campaign.id,
+      sessionId: current.id,
       type: 'scheduled',
       fromStatus: 'draft',
       toStatus: 'scheduled',
@@ -198,13 +192,13 @@ async function seedOne(repo: CampaignRepository, tx: Db, spec: SeedSpec, now: Da
 
   if (spec.status === 'active' || spec.status === 'ended') {
     const publishedAt = offset(now, spec.publishedH ?? spec.startsAtH + 2);
-    const updated = await repo.updateStatus(tx, campaign.id, 'draft', {
+    const updated = await repo.updateStatus(tx, current.id, 'draft', {
       status: 'active',
       updatedAt: publishedAt,
     });
-    if (updated) campaign = updated;
+    if (updated) current = updated;
     await repo.insertEvent(tx, {
-      campaignId: campaign.id,
+      sessionId: current.id,
       type: 'published',
       fromStatus: 'draft',
       toStatus: 'active',
@@ -215,14 +209,14 @@ async function seedOne(repo: CampaignRepository, tx: Db, spec: SeedSpec, now: Da
 
     if (spec.status === 'ended') {
       const endedAt = offset(now, spec.endsAtH);
-      const ended = await repo.updateStatus(tx, campaign.id, 'active', {
+      const ended = await repo.updateStatus(tx, current.id, 'active', {
         status: 'ended',
         endedAt,
         updatedAt: endedAt,
       });
-      if (ended) campaign = ended;
+      if (ended) current = ended;
       await repo.insertEvent(tx, {
-        campaignId: campaign.id,
+        sessionId: current.id,
         type: 'ended',
         fromStatus: 'active',
         toStatus: 'ended',
@@ -235,13 +229,13 @@ async function seedOne(repo: CampaignRepository, tx: Db, spec: SeedSpec, now: Da
 
   if (spec.status === 'cancelled') {
     const at = offset(now, spec.cancelledH ?? spec.createdH + 1);
-    const updated = await repo.updateStatus(tx, campaign.id, 'draft', {
+    const updated = await repo.updateStatus(tx, current.id, 'draft', {
       status: 'cancelled',
       updatedAt: at,
     });
-    if (updated) campaign = updated;
+    if (updated) current = updated;
     await repo.insertEvent(tx, {
-      campaignId: campaign.id,
+      sessionId: current.id,
       type: 'cancelled',
       fromStatus: 'draft',
       toStatus: 'cancelled',
@@ -253,16 +247,14 @@ async function seedOne(repo: CampaignRepository, tx: Db, spec: SeedSpec, now: Da
 }
 
 /**
- * Seeds two synthetic demo merchants with realistic campaigns and audit
- * history relative to `now`. No-op when campaigns already exist.
+ * Seeds two synthetic demo workspaces with realistic sessions and audit
+ * history relative to `now`. No-op when sessions already exist.
  */
 export async function seedDemoData(pg: PGlite, now: Date = new Date()): Promise<boolean> {
-  const existing = await pg.query<{ count: number }>(
-    'SELECT COUNT(*)::int AS count FROM campaigns',
-  );
+  const existing = await pg.query<{ count: number }>('SELECT COUNT(*)::int AS count FROM sessions');
   if ((existing.rows[0]?.count ?? 0) > 0) return false;
 
-  const repo = new CampaignRepository(pg);
+  const repo = new SessionRepository(pg);
   await repo.transaction(async (tx) => {
     for (const spec of SEED_SPECS) {
       await seedOne(repo, tx, spec, now);

@@ -6,28 +6,26 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   ArrowRight,
-  BadgeDollarSign,
   CalendarClock,
   Check,
   CircleAlert,
   FilePenLine,
   Megaphone,
-  Percent,
+  Users,
   Save,
   Sparkles,
 } from 'lucide-react';
 import {
-  campaignFieldsSchema,
-  type Campaign,
-  type CampaignMutationResponse,
-  type CategoryId,
-  type CreateCampaignRequest,
+  sessionFieldsSchema,
+  type Session,
+  type SessionMutationResponse,
+  type TrackId,
+  type CreateSessionRequest,
   type CreateIntent,
-  type DiscountType,
   type ProblemDetails,
 } from '@mcp/shared';
 import { Button, buttonStyles } from '@/components/ui/Button';
-import { CategoryChip, DiscountChip } from '@/components/ui/Badge';
+import { CapacityChip, TrackChip } from '@/components/ui/Badge';
 import { PageHeader, ProblemBanner } from '@/components/ui/States';
 import { apiFetch, ApiClientError } from '@/lib/api';
 import { cx } from '@/lib/cx';
@@ -35,13 +33,12 @@ import {
   durationDays,
   formatCountdown,
   formatDateRange,
-  formatDiscountLabel,
-  formatDiscountValue,
+  formatSeats,
   fromDatetimeLocalValue,
   localTimezoneLabel,
   toDatetimeLocalValue,
 } from '@/lib/format';
-import { useApp, useSession } from '@/providers/AppProvider';
+import { useApp, useWorkspace } from '@/providers/AppProvider';
 import { useToast } from '@/providers/ToastProvider';
 
 type StepNumber = 1 | 2 | 3;
@@ -49,9 +46,8 @@ type StepNumber = 1 | 2 | 3;
 interface FormState {
   title: string;
   description: string;
-  category: CategoryId;
-  discountType: DiscountType;
-  discountValueInput: string;
+  track: TrackId;
+  capacityInput: string;
   startsAt: string;
   endsAt: string;
 }
@@ -59,16 +55,15 @@ interface FormState {
 interface Payload {
   title: string;
   description: string;
-  category: CategoryId;
-  discountType: DiscountType;
-  discountValue: number;
+  track: TrackId;
+  capacity: number;
   startsAt: string;
   endsAt: string;
 }
 
 const STEP_FIELDS: Record<StepNumber, string[]> = {
-  1: ['title', 'description', 'category'],
-  2: ['discountValue'],
+  1: ['title', 'description', 'track'],
+  2: ['capacity'],
   3: ['startsAt', 'endsAt'],
 };
 
@@ -78,13 +73,12 @@ const STEPS: Array<{
   hint: string;
   icon: typeof FilePenLine;
 }> = [
-  { n: 1, label: 'Basics', hint: 'Name & category', icon: FilePenLine },
-  { n: 2, label: 'Offer', hint: 'Discount value', icon: Percent },
+  { n: 1, label: 'Basics', hint: 'Name & track', icon: FilePenLine },
+  { n: 2, label: 'Capacity', hint: 'Seat capacity', icon: Users },
   { n: 3, label: 'Schedule', hint: 'Dates & review', icon: CalendarClock },
 ];
 
-const PERCENTAGE_PRESETS = [10, 15, 20, 25, 30];
-const FIXED_PRESETS = [5, 10, 15, 25];
+const CAPACITY_PRESETS = [12, 20, 30, 50];
 
 function defaultWindow(): { startsAt: string; endsAt: string } {
   const start = new Date();
@@ -99,42 +93,34 @@ function defaultWindow(): { startsAt: string; endsAt: string } {
   };
 }
 
-function initialCreateState(category: CategoryId): FormState {
+function initialCreateState(track: TrackId): FormState {
   return {
     title: '',
     description: '',
-    category,
-    discountType: 'percentage',
-    discountValueInput: '15',
+    track,
+    capacityInput: '25',
     ...defaultWindow(),
   };
 }
 
-function initialEditState(campaign: Campaign): FormState {
+function initialEditState(session: Session): FormState {
   return {
-    title: campaign.title,
-    description: campaign.description ?? '',
-    category: campaign.category,
-    discountType: campaign.discountType,
-    discountValueInput:
-      campaign.discountType === 'percentage'
-        ? String(campaign.discountValue)
-        : (campaign.discountValue / 100).toFixed(2),
-    startsAt: toDatetimeLocalValue(campaign.startsAt),
-    endsAt: toDatetimeLocalValue(campaign.endsAt),
+    title: session.title,
+    description: session.description ?? '',
+    track: session.track,
+    capacityInput: String(session.capacity),
+    startsAt: toDatetimeLocalValue(session.startsAt),
+    endsAt: toDatetimeLocalValue(session.endsAt),
   };
 }
 
 function buildPayload(form: FormState): Payload {
-  const numeric =
-    form.discountValueInput.trim() === '' ? Number.NaN : Number(form.discountValueInput);
-  const discountValue = form.discountType === 'percentage' ? numeric : Math.round(numeric * 100);
+  const capacity = form.capacityInput.trim() === '' ? Number.NaN : Number(form.capacityInput);
   return {
     title: form.title,
     description: form.description,
-    category: form.category,
-    discountType: form.discountType,
-    discountValue,
+    track: form.track,
+    capacity,
     startsAt: fromDatetimeLocalValue(form.startsAt),
     endsAt: fromDatetimeLocalValue(form.endsAt),
   };
@@ -142,27 +128,27 @@ function buildPayload(form: FormState): Payload {
 
 function generateIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `campaign-${crypto.randomUUID()}`;
+    return `session-${crypto.randomUUID()}`;
   }
-  return `campaign-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export interface CampaignWizardProps {
+export interface SessionWizardProps {
   mode: 'create' | 'edit';
-  campaign?: Campaign;
+  session?: Session;
 }
 
-export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
+export function SessionWizard({ mode, session }: SessionWizardProps) {
   const router = useRouter();
-  const { merchantId } = useApp();
-  const session = useSession();
+  const { workspaceId } = useApp();
+  const workspaceContext = useWorkspace();
   const { toast } = useToast();
 
   const [step, setStep] = useState<StepNumber>(1);
   const [form, setForm] = useState<FormState>(() =>
-    mode === 'edit' && campaign
-      ? initialEditState(campaign)
-      : initialCreateState(session.categories[0]?.id ?? 'electronics'),
+    mode === 'edit' && session
+      ? initialEditState(session)
+      : initialCreateState(workspaceContext.tracks[0]?.id ?? 'data'),
   );
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [attempted, setAttempted] = useState(false);
@@ -225,7 +211,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
       toast({
         variant: 'error',
         title: 'Please review the highlighted fields',
-        description: 'A few details need attention before this campaign can be saved.',
+        description: 'A few details need attention before this session can be saved.',
       });
       return;
     }
@@ -237,30 +223,30 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
     setSubmitting(intent);
     setSubmitError(null);
     try {
-      const body: CreateCampaignRequest = { ...payload, intent };
-      const response = await apiFetch<CampaignMutationResponse>('/api/v1/campaigns', {
+      const body: CreateSessionRequest = { ...payload, intent };
+      const response = await apiFetch<SessionMutationResponse>('/api/v1/sessions', {
         method: 'POST',
-        merchantId,
+        workspaceId,
         body,
         idempotencyKey: idempotencyRef.current.key,
       });
-      const created = response.campaign;
+      const created = response.session;
       const successCopy: Record<CreateIntent, { title: string; description: string }> = {
         draft: {
           title: 'Draft saved',
           description: `“${created.title}” is ready whenever you want to launch it.`,
         },
         schedule: {
-          title: 'Campaign scheduled',
+          title: 'Session scheduled',
           description: `“${created.title}” will go live automatically on its start date.`,
         },
         publish: {
-          title: 'Campaign is live',
-          description: `“${created.title}” is now visible on your storefront.`,
+          title: 'Session is live',
+          description: `“${created.title}” is now visible on your schedule.`,
         },
       };
       toast({ variant: 'success', ...successCopy[intent] });
-      router.push(`/campaigns/detail?id=${created.id}`);
+      router.push(`/sessions/detail?id=${created.id}`);
     } catch (caught) {
       handleSubmitError(caught);
     } finally {
@@ -269,7 +255,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
   };
 
   const submitEdit = async () => {
-    if (!campaign) return;
+    if (!session) return;
     if (jumpToFirstError()) {
       toast({
         variant: 'error',
@@ -281,16 +267,17 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
     setSubmitting('save');
     setSubmitError(null);
     try {
-      const response = await apiFetch<CampaignMutationResponse>(
-        `/api/v1/campaigns/${campaign.id}`,
-        { method: 'PATCH', merchantId, body: payload },
-      );
+      const response = await apiFetch<SessionMutationResponse>(`/api/v1/sessions/${session.id}`, {
+        method: 'PATCH',
+        workspaceId,
+        body: payload,
+      });
       toast({
         variant: 'success',
         title: 'Draft updated',
-        description: `“${response.campaign.title}” has your latest changes.`,
+        description: `“${response.session.title}” has your latest changes.`,
       });
-      router.push(`/campaigns/detail?id=${campaign.id}`);
+      router.push(`/sessions/detail?id=${session.id}`);
     } catch (caught) {
       handleSubmitError(caught);
     } finally {
@@ -323,7 +310,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
     toast({
       variant: 'error',
       title: 'Unexpected error',
-      description: 'Something went wrong while saving the campaign. Please try again.',
+      description: 'Something went wrong while saving the session. Please try again.',
     });
   };
 
@@ -334,7 +321,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
   const windowContainsNow = datesValid && startsMs <= nowMs && nowMs < endsMs;
   const windowInFuture = datesValid && startsMs > nowMs;
   const windowEnded = datesValid && endsMs <= nowMs;
-  const schedulingEnabled = session.features.scheduling;
+  const schedulingEnabled = workspaceContext.features.scheduling;
 
   const primaryIntent: CreateIntent | null =
     mode === 'create'
@@ -347,47 +334,39 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
   const primaryLabel = windowContainsNow
     ? 'Publish now'
     : windowInFuture && schedulingEnabled
-      ? 'Schedule campaign'
+      ? 'Schedule session'
       : 'Save as draft';
 
-  const categoryInfo = session.categories.find((item) => item.id === form.category);
-  const previewTitle = form.title.trim() || 'Your campaign title';
-  const previewDiscount = datesValid
-    ? formatDiscountLabel(form.discountType, payload.discountValue)
-    : formatDiscountLabel(
-        form.discountType,
-        Number.isFinite(payload.discountValue)
-          ? payload.discountValue
-          : form.discountType === 'percentage'
-            ? 0
-            : 0,
-      );
-  const previewValue =
-    Number.isFinite(payload.discountValue) && payload.discountValue > 0
-      ? formatDiscountValue(form.discountType, payload.discountValue)
-      : form.discountType === 'percentage'
-        ? '—'
-        : '$—';
+  const trackInfo = workspaceContext.tracks.find((item) => item.id === form.track);
+  const previewTitle = form.title.trim() || 'Your session title';
+  const previewSeats =
+    Number.isFinite(payload.capacity) && payload.capacity > 0
+      ? formatSeats(payload.capacity)
+      : 'Set seats';
+  const previewBadge =
+    Number.isFinite(payload.capacity) && payload.capacity > 0
+      ? `${payload.capacity} ${payload.capacity === 1 ? 'SEAT' : 'SEATS'}`
+      : 'SEATS';
 
   return (
     <div className="space-y-6 animate-rise">
       <div>
         <Link
-          href={mode === 'edit' && campaign ? `/campaigns/detail?id=${campaign.id}` : '/campaigns'}
+          href={mode === 'edit' && session ? `/sessions/detail?id=${session.id}` : '/sessions'}
           className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-ink"
         >
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-          {mode === 'edit' ? 'Back to campaign' : 'Back to campaigns'}
+          {mode === 'edit' ? 'Back to session' : 'Back to sessions'}
         </Link>
       </div>
 
       <PageHeader
-        eyebrow={mode === 'edit' ? 'Edit draft' : 'Campaign builder'}
-        title={mode === 'edit' ? 'Edit draft campaign' : 'Create a new campaign'}
+        eyebrow={mode === 'edit' ? 'Edit draft' : 'Session builder'}
+        title={mode === 'edit' ? 'Edit draft session' : 'Create a new session'}
         description={
           mode === 'edit'
-            ? 'Update the offer, window or details. Changes only apply while the campaign is a draft.'
-            : 'Three quick steps: describe the campaign, set the offer, then pick when it runs.'
+            ? 'Update the seat capacity, window or details. Changes only apply while the session is a draft.'
+            : 'Three quick steps: describe the session, set the seat capacity, then pick when it runs.'
         }
       />
 
@@ -396,7 +375,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="glass-card rounded-3xl p-5 sm:p-7">
           {/* Stepper */}
-          <ol className="mb-8 flex items-center gap-2 sm:gap-3" aria-label="Campaign steps">
+          <ol className="mb-8 flex items-center gap-2 sm:gap-3" aria-label="Session steps">
             {STEPS.map((item, index) => {
               const state = step === item.n ? 'current' : step > item.n ? 'done' : 'todo';
               const Icon = item.icon;
@@ -463,11 +442,11 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
           {step === 1 ? (
             <div className="space-y-6 animate-fade">
               <div>
-                <label htmlFor="campaign-title" className="mb-2 block text-sm font-medium text-ink">
-                  Campaign title
+                <label htmlFor="session-title" className="mb-2 block text-sm font-medium text-ink">
+                  Session title
                 </label>
                 <input
-                  id="campaign-title"
+                  id="session-title"
                   type="text"
                   value={form.title}
                   maxLength={80}
@@ -476,18 +455,18 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
                   placeholder="e.g. Winter Audio Drop"
                   aria-invalid={errorFor('title') ? 'true' : undefined}
                   aria-describedby={
-                    errorFor('title') ? 'campaign-title-error' : 'campaign-title-hint'
+                    errorFor('title') ? 'session-title-error' : 'session-title-hint'
                   }
                   className="field"
                 />
                 <div className="mt-1.5 flex items-start justify-between gap-4">
                   {errorFor('title') ? (
-                    <p id="campaign-title-error" className="text-xs text-rose-300">
+                    <p id="session-title-error" className="text-xs text-rose-300">
                       {errorFor('title')}
                     </p>
                   ) : (
-                    <p id="campaign-title-hint" className="text-xs text-faint">
-                      Shoppers see this name on your storefront and offer cards.
+                    <p id="session-title-hint" className="text-xs text-faint">
+                      Attendees see this name on the public schedule and session cards.
                     </p>
                   )}
                   <span className="shrink-0 font-mono text-xs text-faint">
@@ -497,21 +476,21 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
               </div>
 
               <div>
-                <span className="mb-2 block text-sm font-medium text-ink">Category</span>
+                <span className="mb-2 block text-sm font-medium text-ink">Track</span>
                 <div
                   role="radiogroup"
-                  aria-label="Campaign category"
+                  aria-label="Session track"
                   className="grid gap-3 sm:grid-cols-2"
                 >
-                  {session.categories.map((category) => {
-                    const selected = form.category === category.id;
+                  {workspaceContext.tracks.map((track) => {
+                    const selected = form.track === track.id;
                     return (
                       <button
-                        key={category.id}
+                        key={track.id}
                         type="button"
                         role="radio"
                         aria-checked={selected}
-                        onClick={() => updateField('category', category.id)}
+                        onClick={() => updateField('track', track.id)}
                         className={cx(
                           'flex items-start gap-3 rounded-2xl border p-4 text-left transition-all duration-200',
                           selected
@@ -522,19 +501,19 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
                         <span
                           className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold"
                           style={{
-                            backgroundColor: `${category.accent}26`,
-                            color: category.accent,
+                            backgroundColor: `${track.accent}26`,
+                            color: track.accent,
                           }}
                           aria-hidden="true"
                         >
-                          {category.label.slice(0, 2).toUpperCase()}
+                          {track.label.slice(0, 2).toUpperCase()}
                         </span>
                         <span className="min-w-0">
                           <span className="block text-sm font-semibold text-ink">
-                            {category.label}
+                            {track.label}
                           </span>
                           <span className="mt-0.5 block text-xs leading-relaxed text-muted">
-                            {category.description}
+                            {track.description}
                           </span>
                         </span>
                         <span
@@ -551,25 +530,25 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
                   })}
                 </div>
                 <p className="mt-2 text-xs text-faint">
-                  Only categories enabled for your merchant are available here.
+                  Only tracks enabled for your workspace are available here.
                 </p>
               </div>
 
               <div>
                 <label
-                  htmlFor="campaign-description"
+                  htmlFor="session-description"
                   className="mb-2 block text-sm font-medium text-ink"
                 >
-                  Internal notes <span className="font-normal text-faint">(optional)</span>
+                  Description <span className="font-normal text-faint">(optional)</span>
                 </label>
                 <textarea
-                  id="campaign-description"
+                  id="session-description"
                   value={form.description}
                   maxLength={280}
                   rows={3}
                   onChange={(event) => updateField('description', event.target.value)}
                   onBlur={() => markTouched('description')}
-                  placeholder="What is this campaign about? Shoppers see this copy under the title."
+                  placeholder="What is this session about? Attendees see this copy under the title."
                   aria-invalid={errorFor('description') ? 'true' : undefined}
                   className="field resize-y"
                 />
@@ -587,105 +566,40 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
             </div>
           ) : null}
 
-          {/* Step 2 — Offer */}
+          {/* Step 2 - Capacity */}
           {step === 2 ? (
             <div className="space-y-6 animate-fade">
               <div>
-                <span className="mb-2 block text-sm font-medium text-ink">Discount type</span>
-                <div
-                  role="radiogroup"
-                  aria-label="Discount type"
-                  className="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-black/20 p-1.5"
-                >
-                  {[
-                    {
-                      value: 'percentage' as const,
-                      label: 'Percentage',
-                      hint: '% off',
-                      icon: Percent,
-                    },
-                    {
-                      value: 'fixed' as const,
-                      label: 'Fixed amount',
-                      hint: '$ off',
-                      icon: BadgeDollarSign,
-                    },
-                  ].map((option) => {
-                    const selected = form.discountType === option.value;
-                    const Icon = option.icon;
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => {
-                          updateField('discountType', option.value);
-                          updateField(
-                            'discountValueInput',
-                            option.value === 'percentage' ? '15' : '10.00',
-                          );
-                        }}
-                        className={cx(
-                          'flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-medium transition-all duration-200',
-                          selected
-                            ? 'bg-gradient-to-r from-accent/25 to-accent/10 text-ink shadow-[inset_0_0_0_1px_rgba(139,123,255,0.4)]'
-                            : 'text-muted hover:bg-white/[0.04] hover:text-ink',
-                        )}
-                      >
-                        <Icon aria-hidden="true" className="h-4 w-4" />
-                        <span>{option.label}</span>
-                        <span className="hidden text-xs text-faint sm:inline">{option.hint}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="discount-value" className="mb-2 block text-sm font-medium text-ink">
-                  {form.discountType === 'percentage' ? 'Percentage off' : 'Amount off'}
+                <label htmlFor="capacity" className="mb-2 block text-sm font-medium text-ink">
+                  Seat capacity
                 </label>
                 <div className="relative max-w-xs">
-                  {form.discountType === 'fixed' ? (
-                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-muted">
-                      $
-                    </span>
-                  ) : null}
                   <input
-                    id="discount-value"
+                    id="capacity"
                     type="number"
-                    inputMode="decimal"
-                    min={form.discountType === 'percentage' ? 1 : 1}
-                    max={form.discountType === 'percentage' ? 90 : 50000}
-                    step={form.discountType === 'percentage' ? 1 : 0.01}
-                    value={form.discountValueInput}
-                    onChange={(event) => updateField('discountValueInput', event.target.value)}
-                    onBlur={() => markTouched('discountValue')}
-                    aria-invalid={errorFor('discountValue') ? 'true' : undefined}
-                    aria-describedby={
-                      errorFor('discountValue') ? 'discount-value-error' : 'discount-value-hint'
-                    }
-                    className={cx(
-                      'field font-mono text-lg',
-                      form.discountType === 'fixed' && 'pl-8',
-                    )}
+                    inputMode="numeric"
+                    min={1}
+                    max={500}
+                    step={1}
+                    value={form.capacityInput}
+                    onChange={(event) => updateField('capacityInput', event.target.value)}
+                    onBlur={() => markTouched('capacity')}
+                    aria-invalid={errorFor('capacity') ? 'true' : undefined}
+                    aria-describedby={errorFor('capacity') ? 'capacity-error' : 'capacity-hint'}
+                    className="field pr-16 font-mono text-lg"
                   />
-                  {form.discountType === 'percentage' ? (
-                    <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-muted">
-                      %
-                    </span>
-                  ) : null}
+                  <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-muted">
+                    seats
+                  </span>
                 </div>
-                {errorFor('discountValue') ? (
-                  <p id="discount-value-error" className="mt-1.5 text-xs text-rose-300">
-                    {errorFor('discountValue')}
+                {errorFor('capacity') ? (
+                  <p id="capacity-error" className="mt-1.5 text-xs text-rose-300">
+                    {errorFor('capacity')}
                   </p>
                 ) : (
-                  <p id="discount-value-hint" className="mt-1.5 text-xs text-faint">
-                    {form.discountType === 'percentage'
-                      ? 'Whole numbers from 1% to 90%.'
-                      : 'Between $1.00 and $50,000.00, up to two decimals.'}
+                  <p id="capacity-hint" className="mt-1.5 text-xs text-faint">
+                    Whole number from 1 to 500 seats. You can adjust it while the session is a
+                    draft.
                   </p>
                 )}
               </div>
@@ -695,47 +609,35 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
                   Quick presets
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  {(form.discountType === 'percentage' ? PERCENTAGE_PRESETS : FIXED_PRESETS).map(
-                    (preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() =>
-                          updateField(
-                            'discountValueInput',
-                            form.discountType === 'percentage' ? String(preset) : preset.toFixed(2),
-                          )
-                        }
-                        className={cx(
-                          'rounded-full border px-3.5 py-1.5 text-sm font-medium transition-all duration-200',
-                          form.discountValueInput ===
-                            (form.discountType === 'percentage'
-                              ? String(preset)
-                              : preset.toFixed(2))
-                            ? 'border-accent/50 bg-accent/15 text-white'
-                            : 'border-line bg-white/[0.02] text-muted hover:border-line-strong hover:text-ink',
-                        )}
-                      >
-                        {form.discountType === 'percentage' ? `${preset}%` : `$${preset}`}
-                      </button>
-                    ),
-                  )}
+                  {CAPACITY_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => updateField('capacityInput', String(preset))}
+                      className={cx(
+                        'rounded-full border px-3.5 py-1.5 text-sm font-medium transition-all duration-200',
+                        form.capacityInput === String(preset)
+                          ? 'border-accent/50 bg-accent/15 text-white'
+                          : 'border-line bg-white/[0.02] text-muted hover:border-line-strong hover:text-ink',
+                      )}
+                    >
+                      {preset} seats
+                    </button>
+                  ))}
                 </div>
               </div>
 
               <div className="rounded-2xl border border-accent/20 bg-accent/[0.07] p-4">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#b9b0ff]">
                   <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
-                  What shoppers will see
+                  What attendees will see
                 </div>
                 <div className="mt-2 flex items-center gap-3">
                   <span className="font-mono text-2xl font-semibold text-white">
-                    {Number.isFinite(payload.discountValue) && payload.discountValue > 0
-                      ? previewDiscount
-                      : 'Set a value'}
+                    {previewSeats}
                   </span>
-                  {categoryInfo ? (
-                    <span className="text-sm text-muted">on {categoryInfo.label}</span>
+                  {trackInfo ? (
+                    <span className="text-sm text-muted">· {trackInfo.label}</span>
                   ) : null}
                 </div>
               </div>
@@ -776,7 +678,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
                 </div>
               </div>
               <p className="-mt-3 text-xs text-faint">
-                Times use your local timezone ({localTimezoneLabel()}). Campaigns can run for up to
+                Times use your local timezone ({localTimezoneLabel()}). Sessions can run for up to
                 120 days.
               </p>
 
@@ -796,7 +698,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
 
               {datesValid && windowInFuture && !schedulingEnabled ? (
                 <p className="rounded-xl border border-amber-300/20 bg-amber-400/[0.07] px-3.5 py-3 text-sm leading-relaxed text-amber-100">
-                  Scheduling is in dark launch for this workspace. Save this campaign as a draft, or
+                  Scheduling is in dark launch for this workspace. Save this session as a draft, or
                   move the start time to now to publish it immediately.
                 </p>
               ) : null}
@@ -811,7 +713,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
               {datesValid && windowContainsNow ? (
                 <p className="rounded-xl border border-emerald-300/20 bg-emerald-400/[0.07] px-3.5 py-3 text-sm leading-relaxed text-emerald-100">
                   This window includes right now. You can publish it immediately and it will appear
-                  on your storefront.
+                  on your schedule.
                 </p>
               ) : null}
 
@@ -820,21 +722,20 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
                 <h3 className="text-sm font-semibold text-ink">Review</h3>
                 <dl className="mt-4 space-y-3 text-sm">
                   <div className="flex items-start justify-between gap-4">
-                    <dt className="text-faint">Campaign</dt>
+                    <dt className="text-faint">Session</dt>
                     <dd className="text-right font-medium text-ink">
-                      {form.title.trim() || <span className="text-faint">Untitled campaign</span>}
+                      {form.title.trim() || <span className="text-faint">Untitled session</span>}
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-4">
-                    <dt className="text-faint">Category</dt>
-                    <dd>{categoryInfo ? <CategoryChip category={categoryInfo} /> : '—'}</dd>
+                    <dt className="text-faint">Track</dt>
+                    <dd>{trackInfo ? <TrackChip track={trackInfo} /> : '—'}</dd>
                   </div>
                   <div className="flex items-start justify-between gap-4">
-                    <dt className="text-faint">Offer</dt>
+                    <dt className="text-faint">Capacity</dt>
                     <dd>
-                      <DiscountChip
-                        type={form.discountType}
-                        value={Number.isFinite(payload.discountValue) ? payload.discountValue : 0}
+                      <CapacityChip
+                        capacity={Number.isFinite(payload.capacity) ? payload.capacity : 0}
                       />
                     </dd>
                   </div>
@@ -871,9 +772,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
               ) : (
                 <Link
                   href={
-                    mode === 'edit' && campaign
-                      ? `/campaigns/detail?id=${campaign.id}`
-                      : '/campaigns'
+                    mode === 'edit' && session ? `/sessions/detail?id=${session.id}` : '/sessions'
                   }
                   className={buttonStyles('ghost', 'md')}
                 >
@@ -926,10 +825,10 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
           </div>
         </section>
 
-        {/* Shopper preview */}
+        {/* Attendee preview */}
         <aside className="glass-card rounded-3xl p-5 xl:sticky xl:top-24">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-ink">Shopper preview</h2>
+            <h2 className="text-sm font-semibold text-ink">Attendee preview</h2>
             <span className="rounded-full border border-line px-2 py-0.5 text-[0.65rem] font-medium uppercase tracking-wider text-faint">
               Live preview
             </span>
@@ -938,20 +837,20 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
             <div className="relative p-5">
               <div
                 className="absolute -right-10 -top-12 h-32 w-32 rounded-full blur-2xl"
-                style={{ backgroundColor: `${categoryInfo?.accent ?? '#8b7bff'}40` }}
+                style={{ backgroundColor: `${trackInfo?.accent ?? '#8b7bff'}40` }}
                 aria-hidden="true"
               />
               <span className="relative inline-flex items-center rounded-full bg-white px-3 py-1 font-mono text-xs font-bold tracking-wide text-[#0b0b13]">
-                {previewValue} OFF
+                {previewBadge}
               </span>
               <p className="relative mt-4 text-xs font-medium uppercase tracking-wider text-muted">
-                {categoryInfo?.label ?? 'Category'}
+                {trackInfo?.label ?? 'Track'}
               </p>
               <p className="relative mt-1 text-lg font-semibold leading-snug text-white">
                 {previewTitle}
               </p>
               <p className="relative mt-2 text-sm leading-relaxed text-slate-300">
-                {form.description.trim() || 'Your campaign notes will appear here for shoppers.'}
+                {form.description.trim() || 'Your session notes will appear here for attendees.'}
               </p>
               <div className="relative mt-4 border-t border-white/10 pt-3 text-xs text-slate-400">
                 {datesValid
@@ -962,7 +861,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
           </div>
           <div className="mt-4 space-y-2 text-xs leading-relaxed text-faint">
             <p>
-              <span className="text-muted">Offer:</span> {previewDiscount}
+              <span className="text-muted">Capacity:</span> {previewSeats}
             </p>
             <p>
               <span className="text-muted">Window:</span>{' '}
@@ -971,8 +870,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
                 : 'Choose dates in step 3'}
             </p>
             <p>
-              Only <span className="text-muted">live</span> campaigns appear on your customer
-              storefront.
+              Only <span className="text-muted">live</span> sessions appear on your public schedule.
             </p>
           </div>
         </aside>
@@ -983,7 +881,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
 
 function validate(form: FormState): { errors: Record<string, string>; payload: Payload } {
   const payload = buildPayload(form);
-  const result = campaignFieldsSchema.safeParse(payload);
+  const result = sessionFieldsSchema.safeParse(payload);
   const errors: Record<string, string> = {};
   if (!result.success) {
     for (const issue of result.error.issues) {
@@ -994,18 +892,6 @@ function validate(form: FormState): { errors: Record<string, string>; payload: P
 
   if (!form.startsAt) errors.startsAt = 'Choose a start date and time';
   if (!form.endsAt) errors.endsAt = 'Choose an end date and time';
-
-  if (form.discountType === 'fixed') {
-    const numeric = Number(form.discountValueInput);
-    if (
-      form.discountValueInput.trim() !== '' &&
-      Number.isFinite(numeric) &&
-      Math.abs(numeric * 100 - Math.round(numeric * 100)) > 1e-6 &&
-      !errors.discountValue
-    ) {
-      errors.discountValue = 'Enter an amount with at most two decimals';
-    }
-  }
 
   return { errors, payload };
 }

@@ -19,21 +19,21 @@ export interface TimelineItem {
 }
 
 /**
- * Projects live and scheduled campaigns onto a [now, now + days) strip.
+ * Projects live and scheduled sessions onto a [now, now + days) strip.
  * Items outside the window are dropped; partially visible items are clamped.
  */
 export function buildTimeline(
-  campaigns: TimelineSource[],
+  sessions: TimelineSource[],
   nowMs: number,
   days = 14,
 ): TimelineItem[] {
   const windowEnd = nowMs + days * DAY_MS;
   const span = windowEnd - nowMs;
 
-  return campaigns.flatMap((campaign) => {
-    if (campaign.status !== 'active' && campaign.status !== 'scheduled') return [];
-    const starts = new Date(campaign.startsAt).getTime();
-    const ends = new Date(campaign.endsAt).getTime();
+  return sessions.flatMap((session) => {
+    if (session.status !== 'active' && session.status !== 'scheduled') return [];
+    const starts = new Date(session.startsAt).getTime();
+    const ends = new Date(session.endsAt).getTime();
     if (Number.isNaN(starts) || Number.isNaN(ends)) return [];
     const clippedStart = Math.max(starts, nowMs);
     const clippedEnd = Math.min(ends, windowEnd);
@@ -44,13 +44,13 @@ export function buildTimeline(
     const widthPct = Math.min(100 - leftPct, Math.max(rawWidth, 2.5));
     return [
       {
-        id: campaign.id,
-        title: campaign.title,
-        status: campaign.status,
+        id: session.id,
+        title: session.title,
+        status: session.status,
         leftPct,
         widthPct,
-        startsAt: campaign.startsAt,
-        endsAt: campaign.endsAt,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
       },
     ];
   });

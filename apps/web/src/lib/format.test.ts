@@ -6,11 +6,9 @@ import {
   formatCountdown,
   formatDateRange,
   formatDateTime,
-  formatDiscountBadge,
-  formatDiscountLabel,
-  formatDiscountValue,
   formatRelative,
-  formatUsd,
+  formatSeats,
+  formatSeatsBadge,
   fromDatetimeLocalValue,
   initialsOf,
   percentElapsed,
@@ -19,19 +17,12 @@ import {
 
 const NOW = Date.parse('2027-03-10T12:00:00.000Z');
 
-describe('discount formatting', () => {
-  it('formats percentages and fixed amounts', () => {
-    expect(formatUsd(2500)).toBe('$25.00');
-    expect(formatDiscountLabel('percentage', 20)).toBe('20% off');
-    expect(formatDiscountLabel('fixed', 1000)).toBe('$10.00 off');
-    expect(formatDiscountValue('percentage', 15)).toBe('15%');
-    expect(formatDiscountValue('fixed', 1050)).toBe('$10.50');
-  });
-
-  it('builds storefront badges', () => {
-    expect(formatDiscountBadge('percentage', 20)).toBe('20% OFF');
-    expect(formatDiscountBadge('fixed', 1000)).toBe('$10 OFF');
-    expect(formatDiscountBadge('fixed', 1050)).toBe('$10.50 OFF');
+describe('capacity formatting', () => {
+  it('formats seats with singular and plural', () => {
+    expect(formatSeats(1)).toBe('1 seat');
+    expect(formatSeats(25)).toBe('25 seats');
+    expect(formatSeatsBadge(1)).toBe('1 SEAT');
+    expect(formatSeatsBadge(40)).toBe('40 SEATS');
   });
 });
 
@@ -102,7 +93,7 @@ describe('form helpers', () => {
 
   it('builds initials and clamps long text', () => {
     expect(initialsOf('Maya Chen')).toBe('MC');
-    expect(initialsOf('Lumen Home & Tech')).toBe('LH');
+    expect(initialsOf('Northstar Academy')).toBe('NA');
     expect(clampText('hello world', 8)).toBe('hello w…');
     expect(clampText('short', 10)).toBe('short');
   });

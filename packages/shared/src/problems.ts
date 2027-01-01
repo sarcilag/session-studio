@@ -2,7 +2,7 @@
  * RFC 9457 "Problem Details" type URIs. Each URI resolves (via fragment) to a
  * documented error in docs/api.md, so clients can branch on a stable `type`.
  */
-const DOC_BASE = 'https://github.com/sarcilag/merchant-campaign-portal/blob/main/docs/api.md';
+const DOC_BASE = 'https://github.com/sarcilag/session-studio/blob/main/docs/api.md';
 
 export const PROBLEM_TYPES = {
   validation: `${DOC_BASE}#validation-error`,

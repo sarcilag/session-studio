@@ -5,31 +5,31 @@ const NOW = Date.parse('2027-03-10T12:00:00.000Z');
 const DAY = 86_400_000;
 const iso = (days: number) => new Date(NOW + days * DAY).toISOString();
 
-const campaigns: TimelineSource[] = [
+const sessions: TimelineSource[] = [
   {
     id: 'active',
-    title: 'Live campaign',
+    title: 'Live session',
     status: 'active',
     startsAt: iso(-2),
     endsAt: iso(5),
   },
   {
     id: 'scheduled',
-    title: 'Scheduled campaign',
+    title: 'Scheduled session',
     status: 'scheduled',
     startsAt: iso(3),
     endsAt: iso(20),
   },
   {
     id: 'ended',
-    title: 'Ended campaign',
+    title: 'Ended session',
     status: 'ended',
     startsAt: iso(-10),
     endsAt: iso(-1),
   },
   {
     id: 'draft',
-    title: 'Draft campaign',
+    title: 'Draft session',
     status: 'draft',
     startsAt: iso(1),
     endsAt: iso(4),
@@ -37,27 +37,27 @@ const campaigns: TimelineSource[] = [
 ];
 
 describe('buildTimeline', () => {
-  it('keeps only active and scheduled campaigns that intersect the window', () => {
-    const items = buildTimeline(campaigns, NOW, 14);
+  it('keeps only active and scheduled sessions that intersect the window', () => {
+    const items = buildTimeline(sessions, NOW, 14);
     expect(items.map((item) => item.id)).toEqual(['active', 'scheduled']);
   });
 
   it('clamps bars to the start of the window', () => {
-    const [active] = buildTimeline(campaigns, NOW, 14);
+    const [active] = buildTimeline(sessions, NOW, 14);
     expect(active?.leftPct).toBe(0);
     expect(active?.widthPct).toBeCloseTo((5 / 14) * 100, 5);
   });
 
   it('clamps bars to the end of the window', () => {
-    const scheduled = buildTimeline(campaigns, NOW, 14).find((item) => item.id === 'scheduled');
+    const scheduled = buildTimeline(sessions, NOW, 14).find((item) => item.id === 'scheduled');
     expect(scheduled?.leftPct).toBeCloseTo((3 / 14) * 100, 5);
     expect(scheduled?.widthPct).toBeCloseTo((11 / 14) * 100, 5);
   });
 
-  it('drops campaigns fully outside the window and invalid dates', () => {
+  it('drops sessions fully outside the window and invalid dates', () => {
     const items = buildTimeline(
       [
-        ...campaigns,
+        ...sessions,
         {
           id: 'future',
           title: 'Far future',

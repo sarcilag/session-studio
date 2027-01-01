@@ -14,25 +14,25 @@ afterEach(() => {
 });
 
 describe('apiFetch', () => {
-  it('sends merchant, JSON and idempotency headers to the BFF proxy', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(201, { campaign: { id: 'c1' } }));
+  it('sends workspace, JSON and idempotency headers to the BFF proxy', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(201, { session: { id: 'c1' } }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await apiFetch<{ campaign: { id: string } }>('/api/v1/campaigns', {
+    const result = await apiFetch<{ session: { id: string } }>('/api/v1/sessions', {
       method: 'POST',
-      merchantId: 'lumen',
+      workspaceId: 'northstar',
       body: { title: 'Test' },
       idempotencyKey: 'key-12345678',
     });
 
-    expect(result.campaign.id).toBe('c1');
+    expect(result.session.id).toBe('c1');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('/backend/api/v1/campaigns');
+    expect(url).toBe('/backend/api/v1/sessions');
     expect(init.method).toBe('POST');
     expect(init.body).toBe(JSON.stringify({ title: 'Test' }));
     const headers = init.headers as Record<string, string>;
-    expect(headers['X-Demo-Merchant']).toBe('lumen');
+    expect(headers['X-Demo-Workspace']).toBe('northstar');
     expect(headers['Idempotency-Key']).toBe('key-12345678');
     expect(headers['Content-Type']).toBe('application/json');
   });
@@ -40,7 +40,7 @@ describe('apiFetch', () => {
   it('turns RFC 9457 problem responses into ApiClientError', async () => {
     const problem = {
       type: PROBLEM_TYPES.overlapConflict,
-      title: 'Campaign overlaps another campaign',
+      title: 'Session overlaps another session',
       status: 409,
       detail: 'Overlaps with Winter Audio Drop.',
       requestId: 'req-1',
@@ -50,7 +50,7 @@ describe('apiFetch', () => {
       vi.fn().mockResolvedValue(jsonResponse(409, problem, 'application/problem+json')),
     );
 
-    await expect(apiFetch('/api/v1/campaigns')).rejects.toMatchObject({
+    await expect(apiFetch('/api/v1/sessions')).rejects.toMatchObject({
       name: 'ApiClientError',
       status: 409,
       displayMessage: 'Overlaps with Winter Audio Drop.',
@@ -62,7 +62,7 @@ describe('apiFetch', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('oops', { status: 500 })));
 
     try {
-      await apiFetch('/api/v1/campaigns');
+      await apiFetch('/api/v1/sessions');
       expect.unreachable('expected apiFetch to reject');
     } catch (error) {
       expect(error).toBeInstanceOf(ApiClientError);
@@ -76,7 +76,7 @@ describe('apiFetch', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
     try {
-      await apiFetch('/api/v1/campaigns');
+      await apiFetch('/api/v1/sessions');
       expect.unreachable('expected apiFetch to reject');
     } catch (error) {
       const clientError = error as ApiClientError;
@@ -90,7 +90,7 @@ describe('apiFetch', () => {
     const abortError = new DOMException('Aborted', 'AbortError');
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(abortError));
 
-    await expect(apiFetch('/api/v1/campaigns')).rejects.toBe(abortError);
+    await expect(apiFetch('/api/v1/sessions')).rejects.toBe(abortError);
     expect(isAbortError(abortError)).toBe(true);
   });
 });

@@ -1,25 +1,12 @@
-import type { DiscountType } from '@mcp/shared';
-
 const DAY_MS = 86_400_000;
 
-export function formatUsd(cents: number): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
+export function formatSeats(capacity: number): string {
+  return `${capacity} ${capacity === 1 ? 'seat' : 'seats'}`;
 }
 
-export function formatDiscountLabel(type: DiscountType, value: number): string {
-  return type === 'percentage' ? `${value}% off` : `${formatUsd(value)} off`;
-}
-
-/** Short value for offer badges: "20%" or "$25.00". */
-export function formatDiscountValue(type: DiscountType, value: number): string {
-  return type === 'percentage' ? `${value}%` : formatUsd(value);
-}
-
-/** Text for the offer badge on the storefront: "20% OFF" or "$25 OFF". */
-export function formatDiscountBadge(type: DiscountType, value: number): string {
-  if (type === 'percentage') return `${value}% OFF`;
-  const dollars = value % 100 === 0 ? `$${value / 100}` : formatUsd(value);
-  return `${dollars} OFF`;
+/** Short badge for the public schedule: "40 SEATS". */
+export function formatSeatsBadge(capacity: number): string {
+  return `${capacity} ${capacity === 1 ? 'SEAT' : 'SEATS'}`;
 }
 
 export function formatDate(iso: string, options: { year?: boolean } = {}): string {

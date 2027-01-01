@@ -1,8 +1,8 @@
 {
-  "name": "merchant-campaign-portal",
+  "name": "session-studio",
   "version": "1.0.0",
   "private": true,
-  "description": "Self-service discount campaign portal — independent full-stack demo (Next.js, TypeScript, Node.js BFF + domain API, PostgreSQL via PGlite).",
+  "description": "Self-service workshop scheduling portal - independent full-stack demo (Next.js, TypeScript, Node.js BFF + domain API, PostgreSQL via PGlite).",
   "license": "MIT",
   "type": "module",
   "workspaces": [

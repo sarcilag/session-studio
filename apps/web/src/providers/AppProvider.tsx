@@ -9,41 +9,41 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { MerchantPublic, MerchantsResponse, SessionResponse } from '@mcp/shared';
+import type { WorkspaceContextResponse, WorkspacePublic, WorkspacesResponse } from '@mcp/shared';
 import { apiFetch, isAbortError } from '@/lib/api';
 
-const STORAGE_KEY = 'campaign-studio.merchant';
+const STORAGE_KEY = 'session-studio.workspace';
 
 interface AppContextValue {
-  merchants: MerchantPublic[];
-  merchantId: string | null;
-  merchant: MerchantPublic | null;
-  session: SessionResponse | null;
+  workspaces: WorkspacePublic[];
+  workspaceId: string | null;
+  workspace: WorkspacePublic | null;
+  context: WorkspaceContextResponse | null;
   booting: boolean;
   error: string | null;
-  switchMerchant(id: string): void;
+  switchWorkspace(id: string): void;
   reload(): void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function useApp(): AppContextValue {
-  const context = useContext(AppContext);
-  if (!context) throw new Error('useApp must be used within AppProvider');
+  const value = useContext(AppContext);
+  if (!value) throw new Error('useApp must be used within AppProvider');
+  return value;
+}
+
+/** Convenience hook for components rendered only once the workspace context is ready. */
+export function useWorkspace(): WorkspaceContextResponse {
+  const { context } = useApp();
+  if (!context) throw new Error('Workspace context is not ready yet');
   return context;
 }
 
-/** Convenience hook for components rendered only once the session is ready. */
-export function useSession(): SessionResponse {
-  const { session } = useApp();
-  if (!session) throw new Error('Session is not ready yet');
-  return session;
-}
-
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [merchants, setMerchants] = useState<MerchantPublic[]>([]);
-  const [merchantId, setMerchantId] = useState<string | null>(null);
-  const [session, setSession] = useState<SessionResponse | null>(null);
+  const [workspaces, setWorkspaces] = useState<WorkspacePublic[]>([]);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const [workspaceContext, setWorkspaceContext] = useState<WorkspaceContextResponse | null>(null);
   const [booting, setBooting] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -54,11 +54,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         setBooting(true);
         setError(null);
-        const response = await apiFetch<MerchantsResponse>('/api/v1/merchants', {
+        const response = await apiFetch<WorkspacesResponse>('/api/v1/workspaces', {
           signal: controller.signal,
         });
-        const list = response.merchants;
-        setMerchants(list);
+        const list = response.workspaces;
+        setWorkspaces(list);
         let stored: string | null = null;
         try {
           stored = window.localStorage.getItem(STORAGE_KEY);
@@ -66,10 +66,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           stored = null;
         }
         const initial = list.find((item) => item.id === stored)?.id ?? list[0]?.id ?? null;
-        setMerchantId(initial);
+        setWorkspaceId(initial);
         if (!initial) {
           setBooting(false);
-          setError('No demo merchants are configured.');
+          setError('No demo workspaces are configured.');
         }
       } catch (caught) {
         if (isAbortError(caught)) return;
@@ -82,17 +82,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [reloadToken]);
 
   useEffect(() => {
-    if (!merchantId) return;
+    if (!workspaceId) return;
     const controller = new AbortController();
-    async function loadSession() {
+    async function loadContext() {
       try {
         setError(null);
-        const data = await apiFetch<SessionResponse>('/api/v1/session', {
-          merchantId,
+        const data = await apiFetch<WorkspaceContextResponse>('/api/v1/workspace', {
+          workspaceId,
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        setSession(data);
+        setWorkspaceContext(data);
         setBooting(false);
       } catch (caught) {
         if (isAbortError(caught)) return;
@@ -100,36 +100,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setBooting(false);
       }
     }
-    void loadSession();
+    void loadContext();
     return () => controller.abort();
-  }, [merchantId, reloadToken]);
+  }, [workspaceId, reloadToken]);
 
-  const switchMerchant = useCallback(
+  const switchWorkspace = useCallback(
     (id: string) => {
-      if (id === merchantId) return;
+      if (id === workspaceId) return;
       try {
         window.localStorage.setItem(STORAGE_KEY, id);
       } catch {
         // localStorage can be unavailable (private mode); the switch still works.
       }
-      setMerchantId(id);
-      setSession((current) => (current?.merchant.id === id ? current : null));
+      setWorkspaceId(id);
+      setWorkspaceContext((current) => (current?.workspace.id === id ? current : null));
     },
-    [merchantId],
+    [workspaceId],
   );
 
   const reload = useCallback(() => {
     setReloadToken((token) => token + 1);
   }, []);
 
-  const merchant = useMemo(
-    () => session?.merchant ?? merchants.find((item) => item.id === merchantId) ?? null,
-    [merchants, merchantId, session],
+  const workspace = useMemo(
+    () => workspaceContext?.workspace ?? workspaces.find((item) => item.id === workspaceId) ?? null,
+    [workspaces, workspaceId, workspaceContext],
   );
 
   const value = useMemo<AppContextValue>(
-    () => ({ merchants, merchantId, merchant, session, booting, error, switchMerchant, reload }),
-    [merchants, merchantId, merchant, session, booting, error, switchMerchant, reload],
+    () => ({
+      workspaces,
+      workspaceId,
+      workspace,
+      context: workspaceContext,
+      booting,
+      error,
+      switchWorkspace,
+      reload,
+    }),
+    [workspaces, workspaceId, workspace, workspaceContext, booting, error, switchWorkspace, reload],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

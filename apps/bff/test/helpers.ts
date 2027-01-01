@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import express, { type Express } from 'express';
 import { PGlite } from '@electric-sql/pglite';
-import { CATEGORIES, MERCHANTS, type CategoryInfo } from '@mcp/shared';
+import { TRACKS, WORKSPACES, type TrackInfo } from '@mcp/shared';
 import { createApiApp } from '../../api/src/app';
 import { migrate } from '../../api/src/db';
 import { seedDemoData } from '../../api/src/seed';
@@ -12,8 +12,8 @@ export const TEST_NOW = new Date('2027-03-10T12:00:00.000Z');
 export const DAY_MS = 86_400_000;
 export const HOUR_MS = 3_600_000;
 
-export const LUMEN = { 'x-demo-merchant': 'lumen' };
-export const ATELIER = { 'x-demo-merchant': 'atelier' };
+export const NORTHSTAR = { 'x-demo-workspace': 'northstar' };
+export const HARBOR = { 'x-demo-workspace': 'harbor' };
 
 export function iso(offsetMsFromNow: number, base: Date = TEST_NOW): string {
   return new Date(base.getTime() + offsetMsFromNow).toISOString();
@@ -21,31 +21,30 @@ export function iso(offsetMsFromNow: number, base: Date = TEST_NOW): string {
 
 export function payload(overrides: Record<string, unknown> = {}) {
   return {
-    title: 'Spring Audio Sale',
-    description: '20% off audio',
-    category: 'electronics',
-    discountType: 'percentage',
-    discountValue: 20,
-    startsAt: iso(DAY_MS),
-    endsAt: iso(10 * DAY_MS),
+    title: 'Spring SQL Workshop',
+    description: 'Hands-on queries and window functions',
+    track: 'data',
+    capacity: 25,
+    startsAt: iso(13 * DAY_MS),
+    endsAt: iso(18 * DAY_MS),
     ...overrides,
   };
 }
 
 export function createCatalogStubApp(options: { labelPrefix?: string } = {}): Express {
   const app = express();
-  const merchants = MERCHANTS.map((merchant) => ({
-    ...merchant,
-    operator: { ...merchant.operator },
-    categoryDetails: merchant.categories.map((categoryId) => {
-      const category = CATEGORIES.find((item) => item.id === categoryId) as CategoryInfo;
-      return { ...category, label: `${options.labelPrefix ?? ''}${category.label}` };
+  const workspaces = WORKSPACES.map((workspace) => ({
+    ...workspace,
+    operator: { ...workspace.operator },
+    trackDetails: workspace.tracks.map((trackId) => {
+      const track = TRACKS.find((item) => item.id === trackId) as TrackInfo;
+      return { ...track, label: `${options.labelPrefix ?? ''}${track.label}` };
     }),
   }));
 
-  app.get('/catalog/merchants', (_req, res) => {
+  app.get('/catalog/workspaces', (_req, res) => {
     res.json({
-      merchants: merchants.map(({ id, name, tagline, initials, accent }) => ({
+      workspaces: workspaces.map(({ id, name, tagline, initials, accent }) => ({
         id,
         name,
         tagline,
@@ -55,18 +54,18 @@ export function createCatalogStubApp(options: { labelPrefix?: string } = {}): Ex
     });
   });
 
-  app.get('/catalog/merchants/:merchantId', (req, res) => {
-    const merchant = merchants.find((item) => item.id === req.params.merchantId);
-    if (!merchant) {
+  app.get('/catalog/workspaces/:workspaceId', (req, res) => {
+    const workspace = workspaces.find((item) => item.id === req.params.workspaceId);
+    if (!workspace) {
       res.status(404).json({
-        type: 'https://github.com/sarcilag/merchant-campaign-portal/blob/main/docs/api.md#not-found',
-        title: 'Merchant not found',
+        type: 'https://github.com/sarcilag/session-studio/blob/main/docs/api.md#not-found',
+        title: 'Workspace not found',
         status: 404,
-        detail: `No catalog entry exists for merchant "${req.params.merchantId}".`,
+        detail: `No catalog entry exists for workspace "${req.params.workspaceId}".`,
       });
       return;
     }
-    res.json({ merchant });
+    res.json({ workspace });
   });
 
   return app;

@@ -12,9 +12,9 @@ import {
   Sparkles,
   Store,
 } from 'lucide-react';
-import type { CampaignView, DashboardResponse } from '@mcp/shared';
+import type { SessionView, DashboardResponse } from '@mcp/shared';
 import { buttonStyles } from '@/components/ui/Button';
-import { CategoryChip, DiscountChip, StatusBadge } from '@/components/ui/Badge';
+import { CapacityChip, TrackChip, StatusBadge } from '@/components/ui/Badge';
 import { EmptyState, ProblemBanner, Skeleton } from '@/components/ui/States';
 import { apiFetch, isAbortError, type ApiClientError } from '@/lib/api';
 import { cx } from '@/lib/cx';
@@ -27,7 +27,7 @@ import {
   percentElapsed,
 } from '@/lib/format';
 import { buildTimeline, timelineAxis } from '@/lib/timeline';
-import { useApp, useSession } from '@/providers/AppProvider';
+import { useApp, useWorkspace } from '@/providers/AppProvider';
 
 interface LoadedDashboard {
   data: DashboardResponse;
@@ -75,22 +75,22 @@ function KpiCard({
   );
 }
 
-function LiveCard({ campaign, nowMs }: { campaign: CampaignView; nowMs: number }) {
-  const progress = percentElapsed(campaign.startsAt, campaign.endsAt, nowMs);
-  const remaining = daysLeft(campaign.endsAt, nowMs);
+function LiveCard({ session, nowMs }: { session: SessionView; nowMs: number }) {
+  const progress = percentElapsed(session.startsAt, session.endsAt, nowMs);
+  const remaining = daysLeft(session.endsAt, nowMs);
   return (
     <Link
-      href={`/campaigns/detail?id=${campaign.id}`}
+      href={`/sessions/detail?id=${session.id}`}
       className="group block rounded-2xl border border-line bg-white/[0.02] p-4 transition-all duration-200 hover:border-accent/40 hover:bg-white/[0.04]"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-ink group-hover:text-white">
-            {campaign.title}
+            {session.title}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <CategoryChip category={campaign.categoryInfo} />
-            <DiscountChip type={campaign.discountType} value={campaign.discountValue} />
+            <TrackChip track={session.trackInfo} />
+            <CapacityChip capacity={session.capacity} />
           </div>
         </div>
         <span className="shrink-0 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-200">
@@ -105,7 +105,7 @@ function LiveCard({ campaign, nowMs }: { campaign: CampaignView; nowMs: number }
           />
         </div>
         <div className="mt-2 flex items-center justify-between text-[0.7rem] text-faint">
-          <span>{formatDateRange(campaign.startsAt, campaign.endsAt)}</span>
+          <span>{formatDateRange(session.startsAt, session.endsAt)}</span>
           <span>{progress}% elapsed</span>
         </div>
       </div>
@@ -113,33 +113,33 @@ function LiveCard({ campaign, nowMs }: { campaign: CampaignView; nowMs: number }
   );
 }
 
-function UpcomingRow({ campaign, nowMs }: { campaign: CampaignView; nowMs: number }) {
+function UpcomingRow({ session, nowMs }: { session: SessionView; nowMs: number }) {
   return (
     <Link
-      href={`/campaigns/detail?id=${campaign.id}`}
+      href={`/sessions/detail?id=${session.id}`}
       className="group flex items-center gap-4 rounded-2xl border border-line bg-white/[0.02] p-3.5 transition-all duration-200 hover:border-amber-300/30 hover:bg-white/[0.04]"
     >
       <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border border-amber-300/20 bg-amber-400/10 text-amber-100">
         <span className="text-[0.62rem] font-semibold uppercase tracking-wider">
-          {formatDate(campaign.startsAt).split(' ')[0]}
+          {formatDate(session.startsAt).split(' ')[0]}
         </span>
         <span className="font-mono text-base font-semibold leading-none">
-          {formatDate(campaign.startsAt).split(' ')[1]}
+          {formatDate(session.startsAt).split(' ')[1]}
         </span>
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-ink">{campaign.title}</p>
+        <p className="truncate text-sm font-semibold text-ink">{session.title}</p>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          <CategoryChip category={campaign.categoryInfo} />
-          <DiscountChip type={campaign.discountType} value={campaign.discountValue} />
+          <TrackChip track={session.trackInfo} />
+          <CapacityChip capacity={session.capacity} />
         </div>
       </div>
       <div className="shrink-0 text-right">
         <p className="text-xs font-medium text-amber-200">
-          {formatCountdown(campaign.startsAt, nowMs)}
+          {formatCountdown(session.startsAt, nowMs)}
         </p>
         <p className="mt-0.5 text-[0.7rem] text-faint">
-          {formatDateRange(campaign.startsAt, campaign.endsAt)}
+          {formatDateRange(session.startsAt, session.endsAt)}
         </p>
       </div>
     </Link>
@@ -164,8 +164,8 @@ function OverviewSkeleton() {
 }
 
 export default function OverviewPage() {
-  const { merchantId } = useApp();
-  const sessionData = useSession();
+  const { workspaceId } = useApp();
+  const workspaceContext = useWorkspace();
   const [loaded, setLoaded] = useState<LoadedDashboard | null>(null);
   const [error, setError] = useState<{ title: string; detail: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -178,14 +178,14 @@ export default function OverviewPage() {
   }, []);
 
   useEffect(() => {
-    if (!merchantId) return;
+    if (!workspaceId) return;
     const controller = new AbortController();
     async function load() {
       try {
         setLoading(true);
         setError(null);
         const data = await apiFetch<DashboardResponse>('/api/v1/dashboard', {
-          merchantId,
+          workspaceId,
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
@@ -203,7 +203,7 @@ export default function OverviewPage() {
     }
     void load();
     return () => controller.abort();
-  }, [merchantId, retryTick]);
+  }, [workspaceId, retryTick]);
 
   const data = loaded?.data ?? null;
   const nowMs = loaded?.loadedAt ?? Date.now();
@@ -227,7 +227,7 @@ export default function OverviewPage() {
 
   if (!data) return null;
 
-  const firstName = sessionData.merchant.operator.name.split(' ')[0] ?? 'there';
+  const firstName = workspaceContext.workspace.operator.name.split(' ')[0] ?? 'there';
   const nextUpcoming = data.upcoming[0] ?? null;
   const nextLive = data.live[0] ?? null;
   const axis = timelineAxis(nowMs);
@@ -244,23 +244,23 @@ export default function OverviewPage() {
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs font-medium text-slate-200">
               <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
-              {data.merchant.name} · Merchant workspace
+              {data.workspace.name} · Program workspace
             </span>
             <h1 className="mt-4 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
               {greeting}, {firstName}.
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-              Launch a discount campaign in minutes — no ops ticket, no waiting. Create it, pick
-              your window, and go live on your storefront.
+              Launch a workshop session in minutes — no ops ticket, no waiting. Create it, pick your
+              window, and open it to attendees.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <Link href="/campaigns/new" className={buttonStyles('primary', 'lg')}>
+              <Link href="/sessions/new" className={buttonStyles('primary', 'lg')}>
                 <Megaphone aria-hidden="true" className="h-4 w-4" />
-                New campaign
+                New session
               </Link>
-              <Link href="/storefront" className={buttonStyles('secondary', 'lg')}>
+              <Link href="/schedule" className={buttonStyles('secondary', 'lg')}>
                 <Store aria-hidden="true" className="h-4 w-4" />
-                View storefront
+                View schedule
               </Link>
             </div>
           </div>
@@ -280,11 +280,8 @@ export default function OverviewPage() {
                   {formatDateRange(nextUpcoming.startsAt, nextUpcoming.endsAt)}
                 </p>
                 <div className="mt-4 flex items-center gap-2">
-                  <CategoryChip category={nextUpcoming.categoryInfo} />
-                  <DiscountChip
-                    type={nextUpcoming.discountType}
-                    value={nextUpcoming.discountValue}
-                  />
+                  <TrackChip track={nextUpcoming.trackInfo} />
+                  <CapacityChip capacity={nextUpcoming.capacity} />
                 </div>
               </div>
             ) : nextLive ? (
@@ -299,14 +296,14 @@ export default function OverviewPage() {
               </div>
             ) : (
               <p className="mt-3 text-sm leading-relaxed text-muted">
-                Nothing is scheduled yet. Create your first campaign to fill this spot.
+                Nothing is scheduled yet. Create your first session to fill this spot.
               </p>
             )}
             <Link
-              href="/campaigns"
+              href="/sessions"
               className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-accent transition-colors hover:text-[#b3a8ff]"
             >
-              Open campaign manager
+              Open session manager
               <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </Link>
           </div>
@@ -318,8 +315,8 @@ export default function OverviewPage() {
           role="status"
           className="rounded-2xl border border-amber-300/20 bg-amber-400/[0.07] px-4 py-3 text-sm text-amber-100"
         >
-          Catalog metadata is temporarily unavailable — showing default category labels. Campaign
-          data is live and unaffected.
+          Track metadata is temporarily unavailable — showing default labels. Session data is live
+          and unaffected.
         </p>
       ) : null}
 
@@ -328,7 +325,7 @@ export default function OverviewPage() {
         <KpiCard
           label="Live now"
           value={data.summary.byStatus.active}
-          hint="Visible on your storefront"
+          hint="Open for attendees right now"
           icon={Radio}
           tone="emerald"
         />
@@ -349,7 +346,7 @@ export default function OverviewPage() {
           tone="violet"
         />
         <KpiCard
-          label="All campaigns"
+          label="All sessions"
           value={data.summary.total}
           hint="Across every status"
           icon={Layers}
@@ -363,12 +360,10 @@ export default function OverviewPage() {
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-ink">Live right now</h2>
-              <p className="mt-0.5 text-sm text-muted">
-                Offers shoppers can see on your storefront.
-              </p>
+              <p className="mt-0.5 text-sm text-muted">Sessions attendees can join right now.</p>
             </div>
             <Link
-              href="/campaigns?status=active"
+              href="/sessions?status=active"
               className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:text-[#b3a8ff]"
             >
               View all
@@ -377,18 +372,18 @@ export default function OverviewPage() {
           </div>
           {data.live.length > 0 ? (
             <div className="space-y-3">
-              {data.live.map((campaign) => (
-                <LiveCard key={campaign.id} campaign={campaign} nowMs={nowMs} />
+              {data.live.map((session) => (
+                <LiveCard key={session.id} session={session} nowMs={nowMs} />
               ))}
             </div>
           ) : (
             <EmptyState
               icon={Megaphone}
               title="Nothing live right now"
-              description="Publish a campaign and it will appear here and on your storefront immediately."
+              description="Publish a session and it will appear here and on your schedule immediately."
               action={
-                <Link href="/campaigns/new" className={buttonStyles('primary', 'sm')}>
-                  Create campaign
+                <Link href="/sessions/new" className={buttonStyles('primary', 'sm')}>
+                  Create session
                 </Link>
               }
             />
@@ -400,11 +395,11 @@ export default function OverviewPage() {
             <div>
               <h2 className="text-base font-semibold text-ink">Starting soon</h2>
               <p className="mt-0.5 text-sm text-muted">
-                Scheduled campaigns waiting for their start date.
+                Scheduled sessions waiting for their start date.
               </p>
             </div>
             <Link
-              href="/campaigns?status=scheduled"
+              href="/sessions?status=scheduled"
               className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:text-[#b3a8ff]"
             >
               View all
@@ -413,18 +408,18 @@ export default function OverviewPage() {
           </div>
           {data.upcoming.length > 0 ? (
             <div className="space-y-3">
-              {data.upcoming.map((campaign) => (
-                <UpcomingRow key={campaign.id} campaign={campaign} nowMs={nowMs} />
+              {data.upcoming.map((session) => (
+                <UpcomingRow key={session.id} session={session} nowMs={nowMs} />
               ))}
             </div>
           ) : (
             <EmptyState
               icon={CalendarClock}
               title="No upcoming launches"
-              description="Schedule a campaign with a future start date and it will show up here."
+              description="Schedule a session with a future start date and it will show up here."
               action={
-                <Link href="/campaigns/new" className={buttonStyles('secondary', 'sm')}>
-                  Schedule a campaign
+                <Link href="/sessions/new" className={buttonStyles('secondary', 'sm')}>
+                  Schedule a session
                 </Link>
               }
             />
@@ -453,7 +448,7 @@ export default function OverviewPage() {
 
         {timeline.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
-            No live or scheduled campaigns fall within the next 14 days.
+            No live or scheduled sessions fall within the next 14 days.
           </p>
         ) : (
           <div className="space-y-3">

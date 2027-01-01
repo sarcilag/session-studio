@@ -1,24 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { PROBLEM_TYPES, createCampaignRequestSchema, type Campaign } from '@mcp/shared';
+import { PROBLEM_TYPES, createSessionRequestSchema, type Session } from '@mcp/shared';
 import {
   assertEditableDraft,
   needsOverlapCheck,
   planTransition,
   windowsOverlap,
-} from '../src/domain/campaignRules';
+} from '../src/domain/sessionRules';
 import { ApiProblem } from '../src/errors';
 
 const NOW = new Date('2027-03-10T12:00:00.000Z');
 
-function campaign(overrides: Partial<Campaign> = {}): Campaign {
+function session(overrides: Partial<Session> = {}): Session {
   return {
     id: '11111111-1111-4111-8111-111111111111',
-    merchantId: 'lumen',
-    title: 'Test campaign',
+    workspaceId: 'northstar',
+    title: 'Test session',
     description: null,
-    category: 'electronics',
-    discountType: 'percentage',
-    discountValue: 10,
+    track: 'data',
+    capacity: 25,
     startsAt: '2027-03-10T10:00:00.000Z',
     endsAt: '2027-03-20T10:00:00.000Z',
     status: 'draft',
@@ -68,7 +67,7 @@ describe('windowsOverlap', () => {
 
 describe('planTransition', () => {
   it('schedules a draft whose window starts in the future', () => {
-    const draft = campaign({
+    const draft = session({
       startsAt: '2027-03-12T10:00:00.000Z',
       endsAt: '2027-03-20T10:00:00.000Z',
     });
@@ -80,7 +79,7 @@ describe('planTransition', () => {
   });
 
   it('refuses to schedule a draft whose start date is already in the past', () => {
-    const draft = campaign({
+    const draft = session({
       startsAt: '2027-03-10T10:00:00.000Z',
       endsAt: '2027-03-20T10:00:00.000Z',
     });
@@ -90,19 +89,19 @@ describe('planTransition', () => {
     } catch (error) {
       expect((error as ApiProblem).problem.status).toBe(409);
       expect((error as ApiProblem).problem.type).toBe(PROBLEM_TYPES.stateConflict);
-      expect((error as ApiProblem).problem.detail).toMatch(/Publish the campaign now/);
+      expect((error as ApiProblem).problem.detail).toMatch(/Publish the session now/);
     }
   });
 
   it('publishes a draft whose window contains now', () => {
-    expect(planTransition(campaign(), 'publish', NOW)).toMatchObject({
+    expect(planTransition(session(), 'publish', NOW)).toMatchObject({
       toStatus: 'active',
       eventType: 'published',
     });
   });
 
   it('refuses to publish a draft whose window starts in the future', () => {
-    const draft = campaign({
+    const draft = session({
       startsAt: '2027-03-12T10:00:00.000Z',
       endsAt: '2027-03-20T10:00:00.000Z',
     });
@@ -110,15 +109,15 @@ describe('planTransition', () => {
   });
 
   it('refuses to publish a draft whose window already ended', () => {
-    const draft = campaign({
+    const draft = session({
       startsAt: '2027-03-01T10:00:00.000Z',
       endsAt: '2027-03-05T10:00:00.000Z',
     });
     expect(() => planTransition(draft, 'publish', NOW)).toThrowError(/already ended/i);
   });
 
-  it('moves a scheduled campaign back to draft', () => {
-    const scheduled = campaign({
+  it('moves a scheduled session back to draft', () => {
+    const scheduled = session({
       status: 'scheduled',
       startsAt: '2027-03-12T10:00:00.000Z',
       endsAt: '2027-03-20T10:00:00.000Z',
@@ -129,8 +128,8 @@ describe('planTransition', () => {
     });
   });
 
-  it('ends a live campaign and stamps endedAt', () => {
-    const active = campaign({ status: 'active' });
+  it('ends a live session and stamps endedAt', () => {
+    const active = session({ status: 'active' });
     expect(planTransition(active, 'end', NOW)).toMatchObject({
       toStatus: 'ended',
       eventType: 'ended',
@@ -138,22 +137,22 @@ describe('planTransition', () => {
     });
   });
 
-  it('allows cancelling drafts and scheduled campaigns only', () => {
-    expect(planTransition(campaign(), 'cancel', NOW).toStatus).toBe('cancelled');
-    expect(planTransition(campaign({ status: 'scheduled' }), 'cancel', NOW).toStatus).toBe(
+  it('allows cancelling drafts and scheduled sessions only', () => {
+    expect(planTransition(session(), 'cancel', NOW).toStatus).toBe('cancelled');
+    expect(planTransition(session({ status: 'scheduled' }), 'cancel', NOW).toStatus).toBe(
       'cancelled',
     );
-    expect(() => planTransition(campaign({ status: 'active' }), 'cancel', NOW)).toThrowError(
-      /End campaign/,
+    expect(() => planTransition(session({ status: 'active' }), 'cancel', NOW)).toThrowError(
+      /End session/,
     );
-    expect(() => planTransition(campaign({ status: 'ended' }), 'cancel', NOW)).toThrowError(
+    expect(() => planTransition(session({ status: 'ended' }), 'cancel', NOW)).toThrowError(
       ApiProblem,
     );
   });
 
-  it('rejects every action on terminal campaigns', () => {
+  it('rejects every action on terminal sessions', () => {
     for (const action of ['schedule', 'publish', 'unschedule', 'end', 'cancel'] as const) {
-      expect(() => planTransition(campaign({ status: 'ended' }), action, NOW)).toThrowError(
+      expect(() => planTransition(session({ status: 'ended' }), action, NOW)).toThrowError(
         ApiProblem,
       );
     }
@@ -162,10 +161,10 @@ describe('planTransition', () => {
 
 describe('assertEditableDraft', () => {
   it('accepts drafts and rejects every other status with 409', () => {
-    expect(() => assertEditableDraft(campaign({ status: 'draft' }))).not.toThrow();
+    expect(() => assertEditableDraft(session({ status: 'draft' }))).not.toThrow();
     for (const status of ['scheduled', 'active', 'ended', 'cancelled'] as const) {
       try {
-        assertEditableDraft(campaign({ status }));
+        assertEditableDraft(session({ status }));
         throw new Error('expected assertEditableDraft to throw');
       } catch (error) {
         expect(error).toBeInstanceOf(ApiProblem);
@@ -175,59 +174,45 @@ describe('assertEditableDraft', () => {
   });
 });
 
-describe('shared campaign schema', () => {
+describe('shared session schema', () => {
   const valid = {
-    title: 'Spring Audio Sale',
-    description: '20% off audio',
-    category: 'electronics',
-    discountType: 'percentage',
-    discountValue: 20,
+    title: 'Spring SQL Workshop',
+    description: 'Hands-on queries',
+    track: 'data',
+    capacity: 25,
     startsAt: '2027-03-12T10:00:00.000Z',
     endsAt: '2027-03-20T10:00:00.000Z',
   };
 
   it('accepts a valid body and defaults intent to draft', () => {
-    const parsed = createCampaignRequestSchema.parse(valid);
+    const parsed = createSessionRequestSchema.parse(valid);
     expect(parsed.intent).toBe('draft');
-    expect(parsed.description).toBe('20% off audio');
+    expect(parsed.description).toBe('Hands-on queries');
+    expect(parsed.capacity).toBe(25);
   });
 
   it('turns empty notes into null', () => {
-    const parsed = createCampaignRequestSchema.parse({ ...valid, description: '   ' });
+    const parsed = createSessionRequestSchema.parse({ ...valid, description: '   ' });
     expect(parsed.description).toBeNull();
   });
 
-  it('rejects out-of-range percentages', () => {
-    const result = createCampaignRequestSchema.safeParse({ ...valid, discountValue: 91 });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.path).toEqual(['discountValue']);
-      expect(result.error.issues[0]?.message).toMatch(/between 1 and 90/);
-    }
-  });
-
-  it('rejects non-integer percentages', () => {
-    const result = createCampaignRequestSchema.safeParse({ ...valid, discountValue: 12.5 });
-    expect(result.success).toBe(false);
-  });
-
-  it('validates fixed amounts in cents', () => {
-    const tooSmall = createCampaignRequestSchema.safeParse({
-      ...valid,
-      discountType: 'fixed',
-      discountValue: 50,
-    });
+  it('rejects capacities outside 1..500', () => {
+    const tooSmall = createSessionRequestSchema.safeParse({ ...valid, capacity: 0 });
     expect(tooSmall.success).toBe(false);
-    const ok = createCampaignRequestSchema.safeParse({
-      ...valid,
-      discountType: 'fixed',
-      discountValue: 2500,
-    });
-    expect(ok.success).toBe(true);
+    if (!tooSmall.success) {
+      expect(tooSmall.error.issues[0]?.path).toEqual(['capacity']);
+      expect(tooSmall.error.issues[0]?.message).toMatch(/between 1 and 500/);
+    }
+    expect(createSessionRequestSchema.safeParse({ ...valid, capacity: 501 }).success).toBe(false);
+  });
+
+  it('rejects non-integer capacities', () => {
+    const result = createSessionRequestSchema.safeParse({ ...valid, capacity: 12.5 });
+    expect(result.success).toBe(false);
   });
 
   it('rejects windows that end before they start', () => {
-    const result = createCampaignRequestSchema.safeParse({
+    const result = createSessionRequestSchema.safeParse({
       ...valid,
       endsAt: '2027-03-11T10:00:00.000Z',
     });
@@ -238,7 +223,7 @@ describe('shared campaign schema', () => {
   });
 
   it('rejects windows longer than 120 days', () => {
-    const result = createCampaignRequestSchema.safeParse({
+    const result = createSessionRequestSchema.safeParse({
       ...valid,
       startsAt: '2027-01-01T00:00:00.000Z',
       endsAt: '2027-06-01T00:00:00.000Z',
@@ -249,17 +234,17 @@ describe('shared campaign schema', () => {
     }
   });
 
-  it('rejects unknown categories and intents', () => {
-    expect(createCampaignRequestSchema.safeParse({ ...valid, category: 'toys' }).success).toBe(
+  it('rejects unknown tracks and intents', () => {
+    expect(createSessionRequestSchema.safeParse({ ...valid, track: 'marketing' }).success).toBe(
       false,
     );
-    expect(createCampaignRequestSchema.safeParse({ ...valid, intent: 'delete' }).success).toBe(
+    expect(createSessionRequestSchema.safeParse({ ...valid, intent: 'delete' }).success).toBe(
       false,
     );
   });
 
   it('requires ISO UTC timestamps', () => {
-    const result = createCampaignRequestSchema.safeParse({
+    const result = createSessionRequestSchema.safeParse({
       ...valid,
       startsAt: '2027-03-12 10:00',
     });

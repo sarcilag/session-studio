@@ -1,29 +1,29 @@
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import {
-  CATEGORIES,
-  MERCHANTS,
+  TRACKS,
+  WORKSPACES,
   PROBLEM_TYPES,
-  type CategoryInfo,
-  type CategoryId,
-  type MerchantInfo,
+  type TrackInfo,
+  type TrackId,
+  type WorkspaceInfo,
 } from '@mcp/shared';
 
-export interface CatalogMerchant extends MerchantInfo {
-  categoryDetails: CategoryInfo[];
+export interface CatalogWorkspace extends WorkspaceInfo {
+  trackDetails: TrackInfo[];
 }
 
-function withCategoryDetails(merchant: MerchantInfo): CatalogMerchant {
+function withTrackDetails(workspace: WorkspaceInfo): CatalogWorkspace {
   return {
-    ...merchant,
-    categories: [...merchant.categories],
-    categoryDetails: merchant.categories
-      .map((categoryId: CategoryId) => CATEGORIES.find((c) => c.id === categoryId))
-      .filter((category): category is CategoryInfo => Boolean(category)),
+    ...workspace,
+    tracks: [...workspace.tracks],
+    trackDetails: workspace.tracks
+      .map((trackId: TrackId) => TRACKS.find((c) => c.id === trackId))
+      .filter((track): track is TrackInfo => Boolean(track)),
   };
 }
 
-const catalogMerchants: CatalogMerchant[] = MERCHANTS.map(withCategoryDetails);
+const catalogWorkspaces: CatalogWorkspace[] = WORKSPACES.map(withTrackDetails);
 
 export function createCatalogApp(): Express {
   const app = express();
@@ -40,34 +40,34 @@ export function createCatalogApp(): Express {
     res.json({ status: 'ok', service: 'catalog' });
   });
 
-  app.get('/catalog/merchants', (_req, res) => {
+  app.get('/catalog/workspaces', (_req, res) => {
     res.json({
-      merchants: catalogMerchants.map((merchant) => ({
-        id: merchant.id,
-        name: merchant.name,
-        tagline: merchant.tagline,
-        initials: merchant.initials,
-        accent: merchant.accent,
+      workspaces: catalogWorkspaces.map((workspace) => ({
+        id: workspace.id,
+        name: workspace.name,
+        tagline: workspace.tagline,
+        initials: workspace.initials,
+        accent: workspace.accent,
       })),
     });
   });
 
-  app.get('/catalog/merchants/:merchantId', (req, res) => {
-    const merchant = catalogMerchants.find((item) => item.id === req.params.merchantId);
-    if (!merchant) {
+  app.get('/catalog/workspaces/:workspaceId', (req, res) => {
+    const workspace = catalogWorkspaces.find((item) => item.id === req.params.workspaceId);
+    if (!workspace) {
       res.status(404).json({
         type: PROBLEM_TYPES.notFound,
-        title: 'Merchant not found',
+        title: 'Workspace not found',
         status: 404,
-        detail: `No catalog entry exists for merchant "${req.params.merchantId}".`,
+        detail: `No catalog entry exists for workspace "${req.params.workspaceId}".`,
       });
       return;
     }
-    res.json({ merchant });
+    res.json({ workspace });
   });
 
-  app.get('/catalog/categories', (_req, res) => {
-    res.json({ categories: CATEGORIES });
+  app.get('/catalog/tracks', (_req, res) => {
+    res.json({ tracks: TRACKS });
   });
 
   app.use((_req, res) => {

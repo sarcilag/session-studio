@@ -1,16 +1,13 @@
-export const CAMPAIGN_STATUSES = ['draft', 'scheduled', 'active', 'ended', 'cancelled'] as const;
-export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
+export const SESSION_STATUSES = ['draft', 'scheduled', 'active', 'ended', 'cancelled'] as const;
+export type SessionStatus = (typeof SESSION_STATUSES)[number];
 
-export const DISCOUNT_TYPES = ['percentage', 'fixed'] as const;
-export type DiscountType = (typeof DISCOUNT_TYPES)[number];
-
-export const CAMPAIGN_ACTIONS = ['schedule', 'publish', 'unschedule', 'end', 'cancel'] as const;
-export type CampaignAction = (typeof CAMPAIGN_ACTIONS)[number];
+export const SESSION_ACTIONS = ['schedule', 'publish', 'unschedule', 'end', 'cancel'] as const;
+export type SessionAction = (typeof SESSION_ACTIONS)[number];
 
 export const CREATE_INTENTS = ['draft', 'schedule', 'publish'] as const;
 export type CreateIntent = (typeof CREATE_INTENTS)[number];
 
-export const CAMPAIGN_EVENT_TYPES = [
+export const SESSION_EVENT_TYPES = [
   'created',
   'updated',
   'scheduled',
@@ -20,103 +17,101 @@ export const CAMPAIGN_EVENT_TYPES = [
   'ended',
   'cancelled',
 ] as const;
-export type CampaignEventType = (typeof CAMPAIGN_EVENT_TYPES)[number];
+export type SessionEventType = (typeof SESSION_EVENT_TYPES)[number];
 
-export const CATEGORY_IDS = ['electronics', 'home', 'fashion', 'beauty'] as const;
-export type CategoryId = (typeof CATEGORY_IDS)[number];
+export const TRACK_IDS = ['data', 'product', 'design', 'leadership'] as const;
+export type TrackId = (typeof TRACK_IDS)[number];
 
-export interface CategoryInfo {
-  id: CategoryId;
+export interface TrackInfo {
+  id: TrackId;
   label: string;
   description: string;
   accent: string;
 }
 
-export const CATEGORIES: readonly CategoryInfo[] = [
+export const TRACKS: readonly TrackInfo[] = [
   {
-    id: 'electronics',
-    label: 'Electronics',
-    description: 'Audio, wearables and smart devices',
+    id: 'data',
+    label: 'Data & AI',
+    description: 'Analytics, SQL and applied machine learning',
     accent: '#818cf8',
   },
   {
-    id: 'home',
-    label: 'Home & Living',
-    description: 'Furniture, lighting and kitchen essentials',
+    id: 'product',
+    label: 'Product',
+    description: 'Discovery, delivery and product strategy',
     accent: '#2dd4bf',
   },
   {
-    id: 'fashion',
-    label: 'Fashion',
-    description: 'Apparel, footwear and accessories',
+    id: 'design',
+    label: 'Design',
+    description: 'UX research, interface and design systems',
     accent: '#f472b6',
   },
   {
-    id: 'beauty',
-    label: 'Beauty',
-    description: 'Skincare, fragrance and personal care',
+    id: 'leadership',
+    label: 'Leadership',
+    description: 'Coaching, communication and team practices',
     accent: '#fbbf24',
   },
 ];
 
-export interface MerchantOperator {
+export interface WorkspaceOperator {
   name: string;
   role: string;
 }
 
-export interface MerchantInfo {
+export interface WorkspaceInfo {
   id: string;
   name: string;
   tagline: string;
   initials: string;
   accent: string;
-  operator: MerchantOperator;
-  categories: readonly CategoryId[];
+  operator: WorkspaceOperator;
+  tracks: readonly TrackId[];
 }
 
 /**
- * Synthetic demo merchants. These are fictional storefronts created only for
- * this demo; they do not represent real clients or employers.
+ * Synthetic demo workspaces. These are fictional learning providers created
+ * only for this demo; they do not represent real clients or employers.
  */
-export const MERCHANTS: readonly MerchantInfo[] = [
+export const WORKSPACES: readonly WorkspaceInfo[] = [
   {
-    id: 'lumen',
-    name: 'Lumen Home & Tech',
-    tagline: 'Audio, smart home and everyday tech',
-    initials: 'LH',
+    id: 'northstar',
+    name: 'Northstar Academy',
+    tagline: 'Hands-on workshops for data and product teams',
+    initials: 'NA',
     accent: '#818cf8',
-    operator: { name: 'Maya Chen', role: 'Store Operations' },
-    categories: ['electronics', 'home'],
+    operator: { name: 'Maya Chen', role: 'Program Operations' },
+    tracks: ['data', 'product'],
   },
   {
-    id: 'atelier',
-    name: 'Atelier Norte',
-    tagline: 'Contemporary fashion and self-care',
-    initials: 'AN',
+    id: 'harbor',
+    name: 'Harbor Design Lab',
+    tagline: 'Design and leadership workshops for product teams',
+    initials: 'HD',
     accent: '#f472b6',
-    operator: { name: 'Diego Ríos', role: 'Store Operations' },
-    categories: ['fashion', 'beauty'],
+    operator: { name: 'Diego Ríos', role: 'Program Operations' },
+    tracks: ['design', 'leadership'],
   },
 ];
 
-export const DEFAULT_MERCHANT_ID = MERCHANTS[0]!.id;
+export const DEFAULT_WORKSPACE_ID = WORKSPACES[0]!.id;
 
 /** Validation limits shared by the API, the BFF and the web forms. */
 export const LIMITS = {
   titleMin: 3,
   titleMax: 80,
   descriptionMax: 280,
-  percentageMin: 1,
-  percentageMax: 90,
-  fixedAmountMinCents: 100,
-  fixedAmountMaxCents: 5_000_000,
+  capacityMin: 1,
+  capacityMax: 500,
   maxWindowDays: 120,
   pageSizeDefault: 8,
   pageSizeMax: 50,
   searchMax: 80,
 } as const;
 
-export const STATUS_LABELS: Record<CampaignStatus, string> = {
+export const STATUS_LABELS: Record<SessionStatus, string> = {
   draft: 'Draft',
   scheduled: 'Scheduled',
   active: 'Live',
@@ -124,16 +119,16 @@ export const STATUS_LABELS: Record<CampaignStatus, string> = {
   cancelled: 'Cancelled',
 };
 
-export const ACTION_LABELS: Record<CampaignAction, string> = {
-  schedule: 'Schedule campaign',
+export const ACTION_LABELS: Record<SessionAction, string> = {
+  schedule: 'Schedule session',
   publish: 'Publish now',
   unschedule: 'Move back to draft',
-  end: 'End campaign',
-  cancel: 'Cancel campaign',
+  end: 'End session',
+  cancel: 'Cancel session',
 };
 
-export const EVENT_LABELS: Record<CampaignEventType, string> = {
-  created: 'Campaign created',
+export const EVENT_LABELS: Record<SessionEventType, string> = {
+  created: 'Session created',
   updated: 'Draft updated',
   scheduled: 'Scheduled',
   published: 'Published',
@@ -143,21 +138,21 @@ export const EVENT_LABELS: Record<CampaignEventType, string> = {
   cancelled: 'Cancelled',
 };
 
-export const TERMINAL_STATUSES: readonly CampaignStatus[] = ['ended', 'cancelled'];
-export const SCHEDULABLE_STATUSES: readonly CampaignStatus[] = ['scheduled', 'active'];
+export const TERMINAL_STATUSES: readonly SessionStatus[] = ['ended', 'cancelled'];
+export const SCHEDULABLE_STATUSES: readonly SessionStatus[] = ['scheduled', 'active'];
 
-export function isTerminalStatus(status: CampaignStatus): boolean {
+export function isTerminalStatus(status: SessionStatus): boolean {
   return TERMINAL_STATUSES.includes(status);
 }
 
-export function isMerchantId(value: string): boolean {
-  return MERCHANTS.some((merchant) => merchant.id === value);
+export function isWorkspaceId(value: string): boolean {
+  return WORKSPACES.some((workspace) => workspace.id === value);
 }
 
-export function getMerchant(id: string): MerchantInfo | undefined {
-  return MERCHANTS.find((merchant) => merchant.id === id);
+export function getWorkspace(id: string): WorkspaceInfo | undefined {
+  return WORKSPACES.find((workspace) => workspace.id === id);
 }
 
-export function getCategory(id: string): CategoryInfo | undefined {
-  return CATEGORIES.find((category) => category.id === id);
+export function getTrack(id: string): TrackInfo | undefined {
+  return TRACKS.find((track) => track.id === id);
 }

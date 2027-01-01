@@ -3,34 +3,34 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import helmet from 'helmet';
 import type { ZodType } from 'zod';
 import {
-  CATEGORIES,
-  DEFAULT_MERCHANT_ID,
-  MERCHANTS,
+  TRACKS,
+  DEFAULT_WORKSPACE_ID,
+  WORKSPACES,
   PROBLEM_TYPES,
-  campaignActionRequestSchema,
-  getCategory,
-  getMerchant as getSharedMerchant,
-  isMerchantId,
-  listCampaignsQuerySchema,
-  type Campaign,
-  type CampaignDetailResponse,
-  type CampaignListResponse,
-  type CampaignMutationResponse,
-  type CampaignSummary,
-  type CampaignView,
-  type CategoryInfoPayload,
+  sessionActionRequestSchema,
+  getTrack,
+  getWorkspace as getSharedWorkspace,
+  isWorkspaceId,
+  listSessionsQuerySchema,
+  type Session,
+  type SessionDetailResponse,
+  type SessionListResponse,
+  type SessionMutationResponse,
+  type SessionSummary,
+  type SessionView,
+  type TrackInfoPayload,
   type DashboardResponse,
   type FeatureFlags,
-  type MerchantInfo,
-  type MerchantPublic,
-  type SessionResponse,
-  type StorefrontResponse,
+  type WorkspaceInfo,
+  type WorkspacePublic,
+  type WorkspaceContextResponse,
+  type PublicScheduleResponse,
 } from '@mcp/shared';
 import {
   CatalogClient,
   DomainApiClient,
   type CallContext,
-  type CatalogMerchantPayload,
+  type CatalogWorkspacePayload,
   type FetchLike,
 } from './clients';
 import { ApiProblem, problem } from './errors';
@@ -50,8 +50,8 @@ export interface CreateBffAppOptions {
 }
 
 interface CatalogContext {
-  merchant: MerchantPublic;
-  categories: CategoryInfoPayload[];
+  workspace: WorkspacePublic;
+  tracks: TrackInfoPayload[];
   degraded: string[];
 }
 
@@ -75,79 +75,76 @@ function parseWith<T>(schema: ZodType<T>, value: unknown): T {
   return result.data;
 }
 
-function toPublicMerchant(merchant: CatalogMerchantPayload | MerchantInfo): MerchantPublic {
+function toPublicWorkspace(workspace: CatalogWorkspacePayload | WorkspaceInfo): WorkspacePublic {
   return {
-    id: merchant.id,
-    name: merchant.name,
-    tagline: merchant.tagline,
-    initials: merchant.initials,
-    accent: merchant.accent,
-    operator: { ...merchant.operator },
+    id: workspace.id,
+    name: workspace.name,
+    tagline: workspace.tagline,
+    initials: workspace.initials,
+    accent: workspace.accent,
+    operator: { ...workspace.operator },
   };
 }
 
-function fallbackCategories(merchantId: string): CategoryInfoPayload[] {
-  const shared = getSharedMerchant(merchantId);
-  if (!shared) return [...CATEGORIES];
-  return shared.categories
-    .map((categoryId) => getCategory(categoryId))
-    .filter((category): category is CategoryInfoPayload => Boolean(category))
-    .map((category) => ({ ...category }));
+function fallbackTracks(workspaceId: string): TrackInfoPayload[] {
+  const shared = getSharedWorkspace(workspaceId);
+  if (!shared) return [...TRACKS];
+  return shared.tracks
+    .map((trackId) => getTrack(trackId))
+    .filter((track): track is TrackInfoPayload => Boolean(track))
+    .map((track) => ({ ...track }));
 }
 
-function toCategoryPayload(raw: {
+function toTrackPayload(raw: {
   id: string;
   label: string;
   description: string;
   accent: string;
-}): CategoryInfoPayload {
-  const known = getCategory(raw.id);
+}): TrackInfoPayload {
+  const known = getTrack(raw.id);
   return {
-    id: known ? known.id : 'electronics',
+    id: known ? known.id : 'data',
     label: raw.label,
     description: raw.description,
     accent: raw.accent,
   };
 }
 
-function categoryInfoFor(
-  campaign: Campaign,
-  categories: CategoryInfoPayload[],
-): CategoryInfoPayload {
-  const fromContext = categories.find((category) => category.id === campaign.category);
+function trackInfoFor(session: Session, tracks: TrackInfoPayload[]): TrackInfoPayload {
+  const fromContext = tracks.find((track) => track.id === session.track);
   if (fromContext) return fromContext;
-  return getCategory(campaign.category) ?? CATEGORIES[0]!;
+  return getTrack(session.track) ?? TRACKS[0]!;
 }
 
-function toCampaignView(campaign: Campaign, categories: CategoryInfoPayload[]): CampaignView {
-  return { ...campaign, categoryInfo: categoryInfoFor(campaign, categories) };
+function toSessionView(session: Session, tracks: TrackInfoPayload[]): SessionView {
+  return { ...session, trackInfo: trackInfoFor(session, tracks) };
 }
 
 function requestIdOf(res: Response): string {
   return String(res.locals.requestId ?? '');
 }
 
-function actorFor(merchantId: string): string {
-  return getSharedMerchant(merchantId)?.operator.name ?? 'Demo operator';
+function actorFor(workspaceId: string): string {
+  return getSharedWorkspace(workspaceId)?.operator.name ?? 'Demo operator';
 }
 
-function merchantIdOf(req: Request, optional: boolean): string {
-  const raw = req.header('x-demo-merchant')?.trim();
+function workspaceIdOf(req: Request, optional: boolean): string {
+  const raw = req.header('x-demo-workspace')?.trim();
   if (!raw || raw.length === 0) {
-    if (optional) return DEFAULT_MERCHANT_ID;
+    if (optional) return DEFAULT_WORKSPACE_ID;
     throw problem(
       400,
       PROBLEM_TYPES.badRequest,
-      'Missing demo merchant',
-      `The X-Demo-Merchant header is required. Available demo merchants: ${MERCHANTS.map((merchant) => merchant.id).join(', ')}.`,
+      'Missing demo workspace',
+      `The X-Demo-Workspace header is required. Available demo workspaces: ${WORKSPACES.map((workspace) => workspace.id).join(', ')}.`,
     );
   }
-  if (!isMerchantId(raw)) {
+  if (!isWorkspaceId(raw)) {
     throw problem(
       400,
       PROBLEM_TYPES.badRequest,
-      'Unknown demo merchant',
-      `Unknown demo merchant "${raw}". Available demo merchants: ${MERCHANTS.map((merchant) => merchant.id).join(', ')}.`,
+      'Unknown demo workspace',
+      `Unknown demo workspace "${raw}". Available demo workspaces: ${WORKSPACES.map((workspace) => workspace.id).join(', ')}.`,
     );
   }
   return raw;
@@ -188,36 +185,36 @@ export function createBffApp(options: CreateBffAppOptions): Express {
     degraded,
   });
 
-  const callContext = (res: Response, merchantId: string): CallContext => ({
+  const callContext = (res: Response, workspaceId: string): CallContext => ({
     requestId: requestIdOf(res),
-    actor: actorFor(merchantId),
+    actor: actorFor(workspaceId),
   });
 
-  async function loadCatalogContext(merchantId: string, res: Response): Promise<CatalogContext> {
-    const fallbackMerchant = getSharedMerchant(merchantId);
-    if (!fallbackMerchant) {
+  async function loadCatalogContext(workspaceId: string, res: Response): Promise<CatalogContext> {
+    const fallbackWorkspace = getSharedWorkspace(workspaceId);
+    if (!fallbackWorkspace) {
       throw problem(
         400,
         PROBLEM_TYPES.badRequest,
-        'Unknown demo merchant',
-        `Unknown demo merchant "${merchantId}".`,
+        'Unknown demo workspace',
+        `Unknown demo workspace "${workspaceId}".`,
       );
     }
     try {
-      const merchant = await catalog.getMerchant(merchantId);
+      const workspace = await catalog.getWorkspace(workspaceId);
       return {
-        merchant: toPublicMerchant(merchant),
-        categories: merchant.categoryDetails.map(toCategoryPayload),
+        workspace: toPublicWorkspace(workspace),
+        tracks: workspace.trackDetails.map(toTrackPayload),
         degraded: [],
       };
     } catch (error) {
       if (error instanceof ApiProblem && error.problem.status === 404) {
-        // Catalog answered authoritatively that the merchant does not exist.
+        // Catalog answered authoritatively that the workspace does not exist.
         throw problem(
           404,
           PROBLEM_TYPES.notFound,
-          'Merchant not found',
-          `Merchant "${merchantId}" was not found in the catalog.`,
+          'Workspace not found',
+          `Workspace "${workspaceId}" was not found in the catalog.`,
         );
       }
       logger?.error(
@@ -225,8 +222,8 @@ export function createBffApp(options: CreateBffAppOptions): Express {
         'catalog lookup failed; using shared fallback data',
       );
       return {
-        merchant: toPublicMerchant(fallbackMerchant),
-        categories: fallbackCategories(merchantId),
+        workspace: toPublicWorkspace(fallbackWorkspace),
+        tracks: fallbackTracks(workspaceId),
         degraded: ['catalog'],
       };
     }
@@ -267,30 +264,30 @@ export function createBffApp(options: CreateBffAppOptions): Express {
     res.json({ status: 'ok', service: 'bff' });
   });
 
-  app.get('/api/v1/merchants', async (_req, res) => {
+  app.get('/api/v1/workspaces', async (_req, res) => {
     try {
-      const merchants = await catalog.getMerchants();
-      res.json({ merchants });
+      const workspaces = await catalog.getWorkspaces();
+      res.json({ workspaces });
     } catch (error) {
-      logger?.error({ err: error }, 'catalog merchants lookup failed; using shared fallback list');
+      logger?.error({ err: error }, 'catalog workspaces lookup failed; using shared fallback list');
       res.json({
-        merchants: MERCHANTS.map((merchant) => ({
-          id: merchant.id,
-          name: merchant.name,
-          tagline: merchant.tagline,
-          initials: merchant.initials,
-          accent: merchant.accent,
+        workspaces: WORKSPACES.map((workspace) => ({
+          id: workspace.id,
+          name: workspace.name,
+          tagline: workspace.tagline,
+          initials: workspace.initials,
+          accent: workspace.accent,
         })),
       });
     }
   });
 
-  app.get('/api/v1/session', async (req, res) => {
-    const merchantId = merchantIdOf(req, true);
-    const context = await loadCatalogContext(merchantId, res);
-    const body: SessionResponse = {
-      merchant: context.merchant,
-      categories: context.categories,
+  app.get('/api/v1/workspace', async (req, res) => {
+    const workspaceId = workspaceIdOf(req, true);
+    const context = await loadCatalogContext(workspaceId, res);
+    const body: WorkspaceContextResponse = {
+      workspace: context.workspace,
+      tracks: context.tracks,
       features: features(),
       meta: meta(context.degraded),
     };
@@ -298,27 +295,27 @@ export function createBffApp(options: CreateBffAppOptions): Express {
   });
 
   app.get('/api/v1/dashboard', async (req, res) => {
-    const merchantId = merchantIdOf(req, false);
-    const call = callContext(res, merchantId);
+    const workspaceId = workspaceIdOf(req, false);
+    const call = callContext(res, workspaceId);
     const [context, summary, livePage, upcomingPage] = await Promise.all([
-      loadCatalogContext(merchantId, res),
-      api.summary<CampaignSummary>(merchantId, call),
-      api.list<CampaignListResponse>(merchantId, { status: 'active', limit: 50 }, call),
-      api.list<CampaignListResponse>(merchantId, { status: 'scheduled', limit: 50 }, call),
+      loadCatalogContext(workspaceId, res),
+      api.summary<SessionSummary>(workspaceId, call),
+      api.list<SessionListResponse>(workspaceId, { status: 'active', limit: 50 }, call),
+      api.list<SessionListResponse>(workspaceId, { status: 'scheduled', limit: 50 }, call),
     ]);
 
     const live = [...livePage.items]
       .sort((a, b) => a.endsAt.localeCompare(b.endsAt))
       .slice(0, 4)
-      .map((campaign) => toCampaignView(campaign, context.categories));
+      .map((session) => toSessionView(session, context.tracks));
     const upcoming = [...upcomingPage.items]
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
       .slice(0, 4)
-      .map((campaign) => toCampaignView(campaign, context.categories));
+      .map((session) => toSessionView(session, context.tracks));
 
     const body: DashboardResponse = {
-      merchant: context.merchant,
-      categories: context.categories,
+      workspace: context.workspace,
+      tracks: context.tracks,
       features: features(),
       summary,
       live,
@@ -328,116 +325,116 @@ export function createBffApp(options: CreateBffAppOptions): Express {
     res.json(body);
   });
 
-  app.get('/api/v1/campaigns', async (req, res) => {
-    const merchantId = merchantIdOf(req, false);
-    const call = callContext(res, merchantId);
+  app.get('/api/v1/sessions', async (req, res) => {
+    const workspaceId = workspaceIdOf(req, false);
+    const call = callContext(res, workspaceId);
     const rawQuery: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(req.query)) {
       if (value !== undefined) rawQuery[key] = value;
     }
-    const query = parseWith(listCampaignsQuerySchema, rawQuery);
+    const query = parseWith(listSessionsQuerySchema, rawQuery);
     const [context, page] = await Promise.all([
-      loadCatalogContext(merchantId, res),
-      api.list<CampaignListResponse>(merchantId, query, call),
+      loadCatalogContext(workspaceId, res),
+      api.list<SessionListResponse>(workspaceId, query, call),
     ]);
     res.json({
-      items: page.items.map((campaign) => toCampaignView(campaign, context.categories)),
+      items: page.items.map((session) => toSessionView(session, context.tracks)),
       nextCursor: page.nextCursor,
       meta: meta(context.degraded),
     });
   });
 
-  app.get('/api/v1/campaigns/:id', async (req, res) => {
-    const merchantId = merchantIdOf(req, false);
-    const call = callContext(res, merchantId);
+  app.get('/api/v1/sessions/:id', async (req, res) => {
+    const workspaceId = workspaceIdOf(req, false);
+    const call = callContext(res, workspaceId);
     const id = String(req.params.id ?? '');
     if (id === 'summary') {
       throw problem(
         404,
         PROBLEM_TYPES.notFound,
         'Not found',
-        'No BFF route matches GET /api/v1/campaigns/summary. Use GET /api/v1/dashboard for aggregated metrics.',
+        'No BFF route matches GET /api/v1/sessions/summary. Use GET /api/v1/dashboard for aggregated metrics.',
       );
     }
     const [context, detail] = await Promise.all([
-      loadCatalogContext(merchantId, res),
-      api.detail<CampaignDetailResponse>(merchantId, id, call),
+      loadCatalogContext(workspaceId, res),
+      api.detail<SessionDetailResponse>(workspaceId, id, call),
     ]);
-    if (!detail || !detail.campaign || !Array.isArray(detail.events)) {
+    if (!detail || !detail.session || !Array.isArray(detail.events)) {
       throw problem(
         502,
         PROBLEM_TYPES.upstreamUnavailable,
         'Unexpected upstream response',
-        'The campaigns service returned an unexpected payload.',
+        'The sessions service returned an unexpected payload.',
       );
     }
     res.json({
-      campaign: toCampaignView(detail.campaign, context.categories),
+      session: toSessionView(detail.session, context.tracks),
       events: detail.events,
       meta: meta(context.degraded),
     });
   });
 
-  app.post('/api/v1/campaigns', async (req, res) => {
-    const merchantId = merchantIdOf(req, false);
-    const call = callContext(res, merchantId);
+  app.post('/api/v1/sessions', async (req, res) => {
+    const workspaceId = workspaceIdOf(req, false);
+    const call = callContext(res, workspaceId);
     const idempotencyKey = req.header('idempotency-key')?.trim() || undefined;
     const [context, created] = await Promise.all([
-      loadCatalogContext(merchantId, res),
-      api.create<CampaignMutationResponse>(merchantId, req.body, call, idempotencyKey),
+      loadCatalogContext(workspaceId, res),
+      api.create<SessionMutationResponse>(workspaceId, req.body, call, idempotencyKey),
     ]);
     if (created.replayed) res.setHeader('Idempotency-Replayed', 'true');
     res
       .status(201)
-      .location(`/api/v1/campaigns/${created.data.campaign.id}`)
-      .json({ campaign: toCampaignView(created.data.campaign, context.categories) });
+      .location(`/api/v1/sessions/${created.data.session.id}`)
+      .json({ session: toSessionView(created.data.session, context.tracks) });
   });
 
-  app.patch('/api/v1/campaigns/:id', async (req, res) => {
-    const merchantId = merchantIdOf(req, false);
-    const call = callContext(res, merchantId);
+  app.patch('/api/v1/sessions/:id', async (req, res) => {
+    const workspaceId = workspaceIdOf(req, false);
+    const call = callContext(res, workspaceId);
     const id = String(req.params.id ?? '');
     const [context, updated] = await Promise.all([
-      loadCatalogContext(merchantId, res),
-      api.patch<CampaignMutationResponse>(merchantId, id, req.body, call),
+      loadCatalogContext(workspaceId, res),
+      api.patch<SessionMutationResponse>(workspaceId, id, req.body, call),
     ]);
-    res.json({ campaign: toCampaignView(updated.campaign, context.categories) });
+    res.json({ session: toSessionView(updated.session, context.tracks) });
   });
 
-  app.post('/api/v1/campaigns/:id/actions', async (req, res) => {
-    const merchantId = merchantIdOf(req, false);
-    const call = callContext(res, merchantId);
+  app.post('/api/v1/sessions/:id/actions', async (req, res) => {
+    const workspaceId = workspaceIdOf(req, false);
+    const call = callContext(res, workspaceId);
     const id = String(req.params.id ?? '');
-    const body = parseWith(campaignActionRequestSchema, req.body);
+    const body = parseWith(sessionActionRequestSchema, req.body);
     if (body.action === 'schedule' && !featureScheduling) {
       throw problem(
         403,
         PROBLEM_TYPES.featureDisabled,
         'Scheduling is not enabled yet',
-        'Campaign scheduling is in dark launch for this workspace. Save the campaign as a draft or publish it now instead.',
+        'Session scheduling is in dark launch for this workspace. Save the session as a draft or publish it now instead.',
       );
     }
     const [context, updated] = await Promise.all([
-      loadCatalogContext(merchantId, res),
-      api.action<CampaignMutationResponse>(merchantId, id, body.action, call),
+      loadCatalogContext(workspaceId, res),
+      api.action<SessionMutationResponse>(workspaceId, id, body.action, call),
     ]);
-    res.json({ campaign: toCampaignView(updated.campaign, context.categories) });
+    res.json({ session: toSessionView(updated.session, context.tracks) });
   });
 
-  app.get('/api/v1/storefront', async (req, res) => {
-    const merchantId = merchantIdOf(req, false);
-    const call = callContext(res, merchantId);
+  app.get('/api/v1/schedule', async (req, res) => {
+    const workspaceId = workspaceIdOf(req, false);
+    const call = callContext(res, workspaceId);
     const [context, livePage] = await Promise.all([
-      loadCatalogContext(merchantId, res),
-      api.list<CampaignListResponse>(merchantId, { status: 'active', limit: 50 }, call),
+      loadCatalogContext(workspaceId, res),
+      api.list<SessionListResponse>(workspaceId, { status: 'active', limit: 50 }, call),
     ]);
-    const campaigns = [...livePage.items]
+    const sessions = [...livePage.items]
       .sort((a, b) => a.endsAt.localeCompare(b.endsAt))
-      .map((campaign) => toCampaignView(campaign, context.categories));
-    const body: StorefrontResponse = {
-      merchant: context.merchant,
-      categories: context.categories,
-      campaigns,
+      .map((session) => toSessionView(session, context.tracks));
+    const body: PublicScheduleResponse = {
+      workspace: context.workspace,
+      tracks: context.tracks,
+      sessions,
       meta: meta(context.degraded),
     };
     res.json(body);

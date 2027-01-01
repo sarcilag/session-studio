@@ -9,11 +9,11 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: {
-    default: 'Campaign Studio — Merchant Campaign Portal',
-    template: '%s · Campaign Studio',
+    default: 'Session Studio — Self-Service Workshop Scheduling Portal',
+    template: '%s · Session Studio',
   },
   description:
-    'Self-service discount campaign portal demo: React, Next.js, TypeScript, Node.js BFF and domain API, PostgreSQL. Synthetic data only.',
+    'Self-service workshop scheduling portal demo: React, Next.js, TypeScript, Node.js BFF and domain API, PostgreSQL. Synthetic data only.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

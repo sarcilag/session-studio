@@ -2,7 +2,7 @@
   "name": "@mcp/api",
   "version": "0.0.0",
   "private": true,
-  "description": "Domain API: campaigns, lifecycle rules, audit trail and idempotency on PostgreSQL (PGlite).",
+  "description": "Domain API: sessions, lifecycle rules, audit trail and idempotency on PostgreSQL (PGlite).",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",

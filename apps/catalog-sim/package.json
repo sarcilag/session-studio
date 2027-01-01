@@ -2,7 +2,7 @@
   "name": "@mcp/catalog",
   "version": "0.0.0",
   "private": true,
-  "description": "Simulated downstream catalog service: merchants and category metadata.",
+  "description": "Simulated downstream catalog service: workspaces and track metadata.",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
