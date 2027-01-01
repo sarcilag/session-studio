@@ -1,3 +1,4 @@
+# NOTE: the free plan (512 MB) runs out of memory while PGlite initializes; use at least the Starter plan (2 GB).
 services:
   - type: web
     name: merchant-campaign-portal

@@ -127,17 +127,17 @@ npm run format:check   # Prettier check
 npm run build          # typecheck + production Next.js build
 ```
 
-## Deploy (ONE Node process, fits a 512 MB free instance)
+## Deploy (ONE Node process — needs ≥ 1 GB RAM)
 
 The repo ships a production entry point, `scripts/start-prod.mjs`, that serves **everything from a single Node process**:
 
 - `apps/web` is built as a **static Next.js export** (`output: 'export'`, `apps/web/out`).
 - `apps/backend-host` (bundled to `dist/server.mjs` with esbuild by `scripts/build-backend.mjs`) serves that static UI on the public `PORT` (`0.0.0.0`), mounts the BFF at `/backend` on the same port, and runs catalog + domain API on loopback ports — all inside one process with embedded PostgreSQL (PGlite) on local disk.
 
-That keeps the whole demo around a few hundred MB of RAM instead of four Node processes, so it fits a free 512 MB web service. On hosts with ephemeral disks every restart resets the demo to its seeded state (expected for a demo).
+**Memory reality check:** the single process settles around **~350–600 MB RSS** (PGlite's WASM Postgres dominates) and can spike higher during first-time database init. A **Render free instance (512 MB) runs out of memory** while starting the database — verified in practice. Use a host/plan with **≥ 1 GB RAM** (for example Render Starter or Railway). On hosts with ephemeral disks every restart resets the demo to its seeded state (expected for a demo).
 
-- **Render (Blueprint included):** [`render.yaml`](render.yaml) defines a free Node web service with build `npm ci && npm run build`, start `node scripts/start-prod.mjs`, health check `/` and Node 22. Connect the repository and apply the Blueprint. Live demo: **https://merchant-campaign-portal.onrender.com** (free instance: first request after idle can take ~50 s to wake up).
-- **Railway or any Node host:** build `npm run build`, start `npm run start:prod` (or `node scripts/start-prod.mjs`), Node 22+, no extra services, databases or environment variables required.
+- **Render:** [`render.yaml`](render.yaml) defines a Node web service with build `npm ci && npm run build`, start `node scripts/start-prod.mjs`, health check `/` and Node 22. Create it from the Blueprint and upgrade the instance to at least Starter (2 GB) — the free 512 MB plan is not enough.
+- **Railway or any Node host with ≥ 1 GB:** build `npm run build`, start `npm run start:prod` (or `node scripts/start-prod.mjs`), Node 22+, no extra services, databases or environment variables required.
 - Rehearse the production topology locally:
 
 ```bash
@@ -201,7 +201,7 @@ Domain API runs the same surface under `/api/v1/campaigns*` with `X-Merchant-Id`
 ## Design & engineering decisions (short version)
 
 - **Why a BFF?** The UI needs one dashboard call, catalog labels, feature flags and a stable public contract. Keeping aggregation/shaping in the BFF lets the domain API stay focused on rules and data. The BFF contains no business rules — it cannot decide whether a campaign may be scheduled.
-- **Why a single Node process in production?** `npm run build` produces a static Next.js export plus one esbuild-bundled backend host (`apps/backend-host`). In production that host serves the static UI on the public `PORT`, mounts the BFF at `/backend`, and keeps catalog + domain API on loopback — still the same three Express apps with the same HTTP contracts, but **one Node process** (~200-300 MB) so the demo fits a free 512 MB instance. In development Next.js runs separately and proxies `/backend/*` to the BFF, giving instant reloads.
+- **Why a single Node process in production?** `npm run build` produces a static Next.js export plus one esbuild-bundled backend host (`apps/backend-host`). In production that host serves the static UI on the public `PORT`, mounts the BFF at `/backend`, and keeps catalog + domain API on loopback — the same three Express apps with the same HTTP contracts, but one less runtime process. Note that embedded PostgreSQL (PGlite) still needs ~400–600 MB RSS, so a host with at least 1 GB RAM is required (a 512 MB Render free instance runs out of memory on boot). For a zero-memory-footprint deploy, swapping PGlite for a managed PostgreSQL behind the same repository interface is the planned next step.
 - **Why PostgreSQL via PGlite?** Real Postgres semantics (constraints, `timestamptz`, `jsonb`, transactions, `ILIKE`, `uuid`) with zero setup. The repository is plain SQL behind a small `Queryable` interface, so swapping to a networked Postgres pool is an adapter change, not a rewrite.
 - **Why atomic create-with-intent?** Without it, "create then schedule" can leave an orphan draft when the schedule conflicts. One transaction makes the user's intent all-or-nothing.
 - **Why reconcile time on read?** A demo should not need a cron worker. Status transitions driven by time are applied lazily in the same transaction as reads/writes, with system events recorded in the audit trail. For production, an idempotent scheduled worker would move this out of the request path.

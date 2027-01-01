@@ -45,7 +45,11 @@ const log = {
 
 async function main(): Promise<void> {
   await mkdir(dataDir, { recursive: true });
-  const db = new PGlite(dataDir);
+  // PGlite's default initial WASM memory is 128 MB and can grow by copying, which
+  // creates a large transient RSS peak. Hosts with small memory limits can set
+  // PGLITE_INITIAL_MEMORY (bytes) to allocate the expected size up front.
+  const initialMemory = Number(process.env.PGLITE_INITIAL_MEMORY ?? 0);
+  const db = new PGlite(dataDir, initialMemory > 0 ? { initialMemory } : undefined);
   await migrate(db);
   const seeded = await seedDemoData(db, new Date());
   log.info({ dataDir, seeded }, 'Database ready');
