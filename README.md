@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/sarcilag/session-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/sarcilag/session-studio/actions/workflows/ci.yml)
 
+**Live demo:** https://session-studio.onrender.com — deployed on Render's free plan; it sleeps after 15 minutes without traffic and wakes on the next visit (about a minute).
+
 **Self-service workshop scheduling portal for training providers.** Create a session, set the seat capacity and window, publish it now or schedule it, and preview exactly what attendees see — with business rules, a full audit trail and an API that behaves like a production service.
 
 Built as an **independent, runnable full-stack demo** with Next.js, TypeScript, a Node.js **BFF + domain API**, and real PostgreSQL (embedded PGlite — no Docker required).
