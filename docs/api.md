@@ -2,8 +2,8 @@
 
 Two HTTP surfaces share the same contracts (`packages/shared`):
 
-- **BFF (UI-facing):** `http://localhost:4002` — called by the web app through the Next.js `/backend/*` rewrite.
-- **Domain API:** `http://localhost:4001` — internal service that owns sessions, rules and persistence.
+- **BFF (UI-facing):** `http://localhost:4002`, called by the web app through the Next.js `/backend/*` rewrite.
+- **Domain API:** `http://localhost:4001`, the internal service that owns sessions, rules, and persistence.
 
 All timestamps are ISO 8601 UTC. All bodies are JSON. Errors are RFC 9457 Problem Details (`application/problem+json`).
 
@@ -23,41 +23,41 @@ Problem `type` values are stable URIs that resolve to the anchors below (documen
 
 ### validation-error
 
-`422` — one or more fields are invalid. `errors[]` lists `{ path, message, code? }` for **every** problem found (field + cross-field rules).
+`422`: one or more fields are invalid. `errors[]` lists `{ path, message, code? }` for **every** problem found (field and cross-field rules).
 
-Example: capacity `600`, title `"x"`, unknown track and an end date before the start date are reported together.
+Example: capacity `600`, title `"x"`, unknown track, and an end date before the start date are reported together.
 
 ### bad-request
 
-`400` (or `413` for oversized bodies) — malformed JSON, missing/unknown workspace header, invalid `Idempotency-Key`, or an invalid pagination cursor.
+`400` (or `413` for oversized bodies): malformed JSON, missing/unknown workspace header, invalid `Idempotency-Key`, or an invalid pagination cursor.
 
 ### not-found
 
-`404` — session, workspace or route does not exist. Sessions owned by another workspace also return `404` (existence is not disclosed).
+`404`: the session, workspace, or route does not exist. Sessions owned by another workspace also return `404`, so existence is not disclosed.
 
 ### state-conflict
 
-`409` — the action is not legal for the current status or time window, or the target is locked. Examples: scheduling a non-draft, publishing a future window, editing a scheduled/live session, acting on a terminal session, optimistic concurrency mismatch.
+`409`: the action is not legal for the current status or time window, or the target is locked. Examples: scheduling a non-draft, publishing a future window, editing a scheduled/live session, acting on a terminal session, optimistic concurrency mismatch.
 
 ### overlap-conflict
 
-`409` — scheduling or publishing would overlap a `scheduled` or `active` session in the same workspace and track. Windows are half-open `[start, end)`: touching boundaries are allowed. The detail names the conflicting session and its dates.
+`409`: scheduling or publishing would overlap a `scheduled` or `active` session in the same workspace and track. Windows are half-open `[start, end)`, so touching boundaries are allowed. The detail names the conflicting session and its dates.
 
 ### idempotency-conflict
 
-`409` — the same `Idempotency-Key` was reused with a different request body. Retry with the original body or a new key.
+`409`: the same `Idempotency-Key` was reused with a different request body. Retry with the original body or a new key.
 
 ### feature-disabled
 
-`403` — the action is behind a feature flag that is off for this workspace. Currently `schedule` when `FEATURE_SCHEDULING=false` (dark launch). Drafts and immediate publishing remain available.
+`403`: the action is behind a feature flag that is off for this workspace. Currently `schedule` when `FEATURE_SCHEDULING=false` (dark launch). Drafts and immediate publishing remain available.
 
 ### upstream-unavailable
 
-`502` — a downstream service (Domain API or catalog) timed out, refused the connection or returned an invalid payload. Catalog failures on read endpoints do **not** return 502: the BFF serves shared fallback metadata and sets `meta.degraded: ["catalog"]`.
+`502`: a downstream service (Domain API or catalog) timed out, refused the connection, or returned an invalid payload. Catalog failures on read endpoints do **not** return 502: the BFF serves shared fallback metadata and sets `meta.degraded: ["catalog"]`.
 
 ### internal-error
 
-`500` — unexpected server error. No stack traces or SQL details are leaked; correlate with `requestId` in structured logs.
+`500`: unexpected server error. No stack traces or SQL details are leaked; correlate with `requestId` in structured logs.
 
 ### network-error
 
@@ -115,7 +115,7 @@ Headers: `X-Demo-Workspace` (optional, default `northstar`).
 
 Headers: `X-Demo-Workspace` (required).
 
-One aggregated call for the overview: `workspace`, `tracks`, `features`, `summary` (`{ total, byStatus }`), `live` (active sessions sorted by soonest end, up to 4), `upcoming` (scheduled sessions sorted by soonest start, up to 4) and `meta`. Each session is a `SessionView`: all session fields plus `trackInfo`.
+One aggregated call for the overview: `workspace`, `tracks`, `features`, `summary` (`{ total, byStatus }`), `live` (active sessions sorted by soonest end, up to 4), `upcoming` (scheduled sessions sorted by soonest start, up to 4), and `meta`. Each session is a `SessionView`: all session fields plus `trackInfo`.
 
 ### `GET /api/v1/sessions`
 
@@ -129,7 +129,7 @@ Cursors are opaque base64url tokens over `(created_at, id)` ordered newest first
 
 ### `GET /api/v1/sessions/:id`
 
-Returns `{ session: SessionView, events: SessionEvent[], meta }`. Events are ordered oldest → newest. (The BFF intentionally returns `404` for the literal id `summary`; aggregated metrics live in `/dashboard`.)
+Returns `{ session: SessionView, events: SessionEvent[], meta }`. Events are ordered oldest → newest. The BFF intentionally returns `404` for the literal id `summary`; aggregated metrics live in `/dashboard`.
 
 ### `POST /api/v1/sessions`
 
@@ -151,14 +151,14 @@ curl -X POST http://localhost:4002/api/v1/sessions \
   }'
 ```
 
-- `intent` is `draft` (default), `schedule` or `publish`. Non-draft intents are validated and applied **inside the same transaction** as the insert; a conflict returns `409` and nothing is created.
+- `intent` is `draft` (default), `schedule`, or `publish`. Non-draft intents are validated and applied **inside the same transaction** as the insert; a conflict returns `409` and nothing is created.
 - Success: `201`, `Location: /api/v1/sessions/:id`, body `{ "session": SessionView }`.
 - Replay with the same key + body: `201` with `Idempotency-Replayed: true` and the original body.
 - Same key + different body: `409 idempotency-conflict`.
 
 ### `PATCH /api/v1/sessions/:id`
 
-Full replacement of the editable fields (`title`, `description`, `track`, `capacity`, `startsAt`, `endsAt`). Drafts only — scheduled, live and terminal sessions return `409 state-conflict`. Records an `updated` audit event listing changed fields.
+Full replacement of the editable fields (`title`, `description`, `track`, `capacity`, `startsAt`, `endsAt`). Drafts only; scheduled, live, and terminal sessions return `409 state-conflict`. Records an `updated` audit event listing changed fields.
 
 ### `POST /api/v1/sessions/:id/actions`
 
@@ -172,8 +172,8 @@ curl -X POST http://localhost:4002/api/v1/sessions/<id>/actions \
 ```
 
 - `403 feature-disabled` when scheduling is disabled by the flag.
-- `409 state-conflict` when the action is illegal for the current status/window.
-- `409 overlap-conflict` when scheduling/publishing would overlap.
+- `409 state-conflict` when the action is illegal for the current status or window.
+- `409 overlap-conflict` when scheduling or publishing would overlap.
 
 ### `GET /api/v1/schedule`
 

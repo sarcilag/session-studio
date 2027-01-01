@@ -1,27 +1,27 @@
-# Session Studio — Self-Service Workshop Scheduling Portal
+# Session Studio: Self-Service Workshop Scheduling Portal
 
 [![CI](https://github.com/sarcilag/session-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/sarcilag/session-studio/actions/workflows/ci.yml)
 
-**Live demo:** https://session-studio.onrender.com — deployed on Render's free plan; it sleeps after 15 minutes without traffic and wakes on the next visit (about a minute).
+**Live demo:** https://session-studio.onrender.com. Deployed on Render's free plan; it sleeps after 15 minutes without traffic and wakes on the next visit (about a minute).
 
-**Self-service workshop scheduling portal for training providers.** Create a session, set the seat capacity and window, publish it now or schedule it, and preview exactly what attendees see — with business rules, a full audit trail and an API that behaves like a production service.
+A self-service scheduling portal for training providers. Create a session, set its seat capacity and window, publish it now or schedule it for later, and preview what attendees will see. Business rules, an audit trail, and an API that behaves like a production service sit behind it.
 
-Built as an **independent, runnable full-stack demo** with Next.js, TypeScript, a Node.js **BFF + domain API**, and real PostgreSQL (embedded PGlite — no Docker required).
+Built as an independent, runnable full-stack demo with Next.js, TypeScript, a Node.js BFF and domain API, and real PostgreSQL (embedded PGlite, so no Docker is required).
 
-> **Independent demo.** Workspaces, sessions, operators and every record are synthetic. Built from scratch; not affiliated with, derived from, or containing code, data or UI from any employer.
+> **Independent demo.** Workspaces, sessions, operators, and every record are synthetic. Built from scratch; not affiliated with, derived from, or containing code, data, or UI from any employer.
 
 ![Session Studio overview](docs/screenshots/overview.png)
 
 ## The problem
 
-Training providers usually depend on an operations ticket to launch a workshop session: someone on the internal team has to configure it, check the dates and capacity, and hope nothing overlaps. That slows down program teams and creates avoidable errors.
+Training providers usually depend on an operations ticket to launch a workshop session. Someone on the internal team has to configure it, check the dates and capacity, and hope nothing overlaps. That slows down program teams and creates avoidable errors.
 
 This demo explores the self-service version of that workflow:
 
-- **Workspaces own their sessions** — create, edit drafts, publish now, schedule, unschedule, end or cancel, all with clear rules.
-- **Business rules are enforced server-side** — state machine, date windows, seat capacity bounds, overlap prevention, optimistic status updates.
-- **Attendees only see what is live** — a public schedule preview fed by the same domain API.
-- **Operators can trust the result** — every status change lands in an immutable audit trail.
+- Workspaces own their sessions: create, edit drafts, publish now, schedule, unschedule, end, or cancel, all with clear rules.
+- Business rules are enforced server-side: state machine, date windows, seat capacity bounds, overlap prevention, optimistic status updates.
+- Attendees only see what is live, through a public schedule preview fed by the same domain API.
+- Every status change lands in an immutable audit trail so operators can trust the result.
 
 ## Screenshots
 
@@ -35,23 +35,23 @@ This demo explores the self-service version of that workflow:
 
 ## What you can do
 
-- **Overview dashboard** — greeting, KPIs (live, scheduled, drafts, total), "Next up" hero card, live and upcoming lists, and a 14-day timeline that projects live + scheduled sessions.
-- **First-visit explainer** — a short About modal introduces the demo on the first visit; any click (or Esc) closes it, and the About button in the top bar reopens it anytime.
-- **Session manager** — filter by status tabs, track and debounced full-text search; URL-synced filters; opaque cursor pagination ("Load more").
-- **Three-step builder** — Basics → Capacity → Schedule & review, progressive disclosure, inline validation, capacity presets, and a live **attendee preview** sidebar. Drafts can be edited; scheduled/live sessions are locked with an explanation.
-- **Atomic create-with-intent** — "Save draft", "Schedule session" or "Publish now" are a single POST: either the whole intent succeeds or nothing is created (e.g., an overlapping schedule rolls back cleanly).
-- **Lifecycle actions** — `schedule`, `publish`, `unschedule`, `end`, `cancel`; time-based reconciliation automatically activates due sessions and ends expired ones.
-- **Idempotent writes** — `Idempotency-Key` on `POST /sessions`; safe retries replay the original response instead of duplicating sessions.
-- **Demo multi-tenancy** — switch between two synthetic workspaces (Northstar Academy and Harbor Design Lab); cross-tenant reads and writes return `404` (existence is not leaked) and every query is scoped in SQL.
-- **Graceful degradation** — the BFF aggregates the domain API with a simulated downstream catalog service; if the catalog is slow or down, the UI keeps working with shared fallback metadata and flags `meta.degraded: ["catalog"]`.
-- **Dark-launch feature flag** — `FEATURE_SCHEDULING=false` hides/disables scheduling (UI adapts, BFF returns `403 feature-disabled`) while drafts and "Publish now" keep working.
-- **Operational polish** — RFC 9457 `application/problem+json` errors everywhere, `X-Request-Id` propagation across web → BFF → API, structured pino logs, `helmet` security headers, request size limits, accessible dialogs/toasts/focus states, reduced-motion support.
+- **Overview dashboard.** Greeting, KPIs (live, scheduled, drafts, total), a "Next up" card, live and upcoming lists, and a 14-day timeline that projects live and scheduled sessions.
+- **First-visit explainer.** A short About modal introduces the demo on the first visit. Any click or Esc closes it, and the About button in the top bar reopens it at any time.
+- **Session manager.** Status tabs, track filter, and debounced full-text search. Filters sync to the URL, and pagination uses opaque cursors with a "Load more" button.
+- **Three-step builder.** Basics → Capacity → Schedule & review, with progressive disclosure, inline validation, capacity presets, and a live attendee preview sidebar. Drafts can be edited; scheduled or live sessions are locked with an explanation.
+- **Atomic create-with-intent.** "Save draft", "Schedule session", and "Publish now" send a single POST. Either the whole intent succeeds or nothing is created; an overlapping schedule, for example, rolls back cleanly.
+- **Lifecycle actions.** `schedule`, `publish`, `unschedule`, `end`, and `cancel`. Time-based reconciliation activates due sessions and ends expired ones automatically.
+- **Idempotent writes.** `Idempotency-Key` on `POST /sessions`; safe retries replay the original response instead of duplicating sessions.
+- **Demo multi-tenancy.** Switch between two synthetic workspaces (Northstar Academy and Harbor Design Lab). Cross-tenant reads and writes return `404` without leaking existence, and every query is scoped in SQL.
+- **Graceful degradation.** The BFF aggregates the domain API with a simulated downstream catalog service. If the catalog is slow or down, the UI keeps working with shared fallback metadata and sets `meta.degraded: ["catalog"]`.
+- **Dark-launch feature flag.** `FEATURE_SCHEDULING=false` hides or disables scheduling in the UI and makes the BFF return `403 feature-disabled`. Drafts and "Publish now" keep working.
+- **Operational details.** RFC 9457 `application/problem+json` errors everywhere, `X-Request-Id` propagation from web to BFF to API, structured pino logs, `helmet` security headers, and request size limits. Dialogs, toasts, and focus states are accessible, and reduced-motion preferences are respected.
 
 ## Architecture
 
 ```text
 Browser
-  │  same-origin /backend/* (Next.js rewrite proxy — no CORS, no tokens in the browser bundle)
+  │  same-origin /backend/* (Next.js rewrite proxy: no CORS, no tokens in the browser bundle)
   ▼
 ┌────────────────────────────┐        ┌───────────────────────────────┐
 │  web  Next.js 16 (3000)    │        │  bff  Express 5 (4002)        │
@@ -86,11 +86,11 @@ More detail: [`docs/architecture.md`](docs/architecture.md) · API reference: [`
 
 ## Tech stack
 
-- **Frontend:** Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind CSS v4, Geist fonts, lucide-react
-- **Backend:** Node.js 22+, Express 5, TypeScript, Zod 4 (shared contracts), pino, helmet
-- **Data:** PostgreSQL via [`@electric-sql/pglite`](https://github.com/electric-sql/pglite) — a real Postgres engine embedded in-process, with plain SQL migrations and hand-written queries (no ORM)
-- **Testing:** Vitest (API domain + HTTP integration with real PGlite), Supertest, Testing Library + jsdom
-- **Tooling:** npm workspaces, tsx, ESLint 9 (flat config), Prettier, GitHub Actions
+- Frontend: Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind CSS v4, Geist fonts, lucide-react
+- Backend: Node.js 22+, Express 5, TypeScript, Zod 4 (shared contracts), pino, helmet
+- Data: PostgreSQL via [`@electric-sql/pglite`](https://github.com/electric-sql/pglite), a real Postgres engine embedded in-process, with plain SQL migrations and hand-written queries (no ORM)
+- Testing: Vitest (API domain and HTTP integration with real PGlite), Supertest, Testing Library + jsdom
+- Tooling: npm workspaces, tsx, ESLint 9 (flat config), Prettier, GitHub Actions
 
 ## Quick start
 
@@ -133,22 +133,23 @@ npm run build          # typecheck + production Next.js build
 
 ## Deploy (ONE Node process)
 
-The repo ships a production entry point, `scripts/start-prod.mjs`, that serves **everything from a single Node process**:
+The repo ships a production entry point, `scripts/start-prod.mjs`, that serves everything from a single Node process:
 
-- `apps/web` is built as a **static Next.js export** (`output: 'export'`, `apps/web/out`).
-- `apps/backend-host` (bundled to `dist/server.mjs` with esbuild by `scripts/build-backend.mjs`) serves that static UI on the public `PORT` (`0.0.0.0`), mounts the BFF at `/backend` on the same port, and runs catalog + domain API on loopback ports — all inside one process.
+- `apps/web` is built as a static Next.js export (`output: 'export'`, `apps/web/out`).
+- `apps/backend-host` (bundled to `dist/server.mjs` with esbuild by `scripts/build-backend.mjs`) serves that static UI on the public `PORT` (`0.0.0.0`), mounts the BFF at `/backend` on the same port, and runs catalog + domain API on loopback ports, all inside one process.
 
 **Database at runtime:**
 
 - **`DATABASE_URL` set (recommended for small free instances):** the API connects to that PostgreSQL server through `pg`. The process stays around **~80–150 MB RSS**, so a **Render free instance (512 MB)** works. `render.yaml` provisions a free web service plus a free Render Postgres and wires `DATABASE_URL` automatically. Render's free Postgres **expires 30 days after creation**; for a permanent demo, create a free Neon project and set `DATABASE_URL` on the service instead (any standard PostgreSQL works).
-- **`DATABASE_URL` not set:** the API uses embedded **PGlite** on local disk. PGlite's WASM Postgres settles around **~350–600 MB RSS** and can spike higher during first-time database init; a **Render free instance (512 MB) runs out of memory** with PGlite (verified in practice). Use this mode locally or on a host with **≥ 1 GB RAM** (Render Starter, Railway, etc.).
+- **`DATABASE_URL` not set:** the API uses embedded **PGlite** on local disk. PGlite's WASM Postgres settles around **~350–600 MB RSS** and can spike higher during first-time database init. A **Render free instance (512 MB) runs out of memory** with PGlite (verified in practice); use this mode locally or on a host with **≥ 1 GB RAM** (Render Starter, Railway, etc.).
 
-Free web instances sleep after idle traffic and take about a minute to wake; the database is seeded on first boot (ephemeral hosts reset to the seeded demo state on restart, which is expected for a demo).
+Free web instances sleep after idle traffic and take about a minute to wake. The database is seeded on first boot; ephemeral hosts reset to the seeded demo state on restart, which is expected for a demo.
 
-- **Render:** [`render.yaml`](render.yaml) defines the free Node web service (build `npm ci && npm run build`, start `node scripts/start-prod.mjs`, health check `/`, Node 22) and the free Postgres database `session-studio-db`. Create the Blueprint; no manual environment variables are needed.
-- **Any Node host with ≥ 1 GB RAM:** build `npm run build`, start `npm run start:prod` (or `node scripts/start-prod.mjs`), Node 22+; no extra services or environment variables required.
-- **Any Node host with set `DATABASE_URL`:** same build/start, plus a reachable PostgreSQL connection string.
-- Rehearse the production topology locally:
+- Render: [`render.yaml`](render.yaml) defines the free Node web service (build `npm ci && npm run build`, start `node scripts/start-prod.mjs`, health check `/`, Node 22) and the free Postgres database `session-studio-db`. Create the Blueprint; no manual environment variables are needed.
+- Any Node host with ≥ 1 GB RAM: build `npm run build`, start `npm run start:prod` (or `node scripts/start-prod.mjs`), Node 22+; no extra services or environment variables required.
+- Any Node host with `DATABASE_URL` set: same build and start commands, plus a reachable PostgreSQL connection string.
+
+Rehearse the production topology locally:
 
 ```bash
 npm run build
@@ -158,7 +159,7 @@ PORT=3100 npm run start:prod   # PowerShell: $env:PORT=3100; npm run start:prod
 
 ## Testing
 
-**96 tests across three layers — `npm test`:**
+`npm test` runs **96 tests across three layers:**
 
 | Layer      | Count | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -166,7 +167,7 @@ PORT=3100 npm run start:prod   # PowerShell: $env:PORT=3100; npm run start:prod
 | `apps/bff` | 17    | Aggregation in one dashboard call, catalog metadata composition, **catalog outage fallback + `meta.degraded`**, upstream 502 mapping, idempotency propagation, 409/422 forwarding, `404` for `/sessions/summary`, scheduling dark-launch 403                                                                                                                                                                                   |
 | `apps/web` | 34    | Shared formatting utilities, timeline projection math, API client problem parsing, badges, the **3-step wizard** and the **first-visit About modal** rendered with Testing Library (validation, track/capacity selection, draft/schedule payloads, dark-launch behaviour, server conflict banner, click-anywhere dismiss + reopen)                                                                                             |
 
-The BFF tests boot the real domain API against an in-memory PGlite database and a catalog stub over local HTTP — no mocked business logic.
+The BFF tests boot the real domain API against an in-memory PGlite database and a catalog stub over local HTTP, so no business logic is mocked.
 
 ## API at a glance
 
@@ -182,7 +183,7 @@ The BFF tests boot the real domain API against an in-memory PGlite database and 
 | `POST`  | `/api/v1/sessions/:id/actions` | `schedule`, `publish`, `unschedule`, `end`, `cancel`              |
 | `GET`   | `/api/v1/schedule`             | Live sessions for the public schedule preview                     |
 
-Domain API runs the same surface under `/api/v1/sessions*` with `X-Workspace-Id` required. Errors use **RFC 9457 Problem Details** (`application/problem+json`) with stable `type` URIs, `detail`, `instance`, `requestId`, and an `errors[]` array for validation failures. Full reference and curl examples: [`docs/api.md`](docs/api.md).
+The domain API runs the same surface under `/api/v1/sessions*` with `X-Workspace-Id` required. Errors use RFC 9457 Problem Details (`application/problem+json`) with stable `type` URIs, `detail`, `instance`, `requestId`, and an `errors[]` array for validation failures. Full reference and curl examples: [`docs/api.md`](docs/api.md).
 
 ## Project structure
 
@@ -210,22 +211,22 @@ Domain API runs the same surface under `/api/v1/sessions*` with `X-Workspace-Id`
 
 ## Design & engineering decisions (short version)
 
-- **Why a BFF?** The UI needs one dashboard call, track labels, feature flags and a stable public contract. Keeping aggregation/shaping in the BFF lets the domain API stay focused on rules and data. The BFF contains no business rules — it cannot decide whether a session may be scheduled.
-- **Why a single Node process in production?** `npm run build` produces a static Next.js export plus one esbuild-bundled backend host (`apps/backend-host`). In production that host serves the static UI on the public `PORT`, mounts the BFF at `/backend`, and keeps catalog + domain API on loopback — the same three Express apps with the same HTTP contracts, but one less runtime process. With `DATABASE_URL` pointing at networked PostgreSQL the process stays small enough for a 512 MB free instance; embedded PGlite mode still needs ~400–600 MB RSS and a host with at least 1 GB RAM.
-- **Why PostgreSQL via PGlite?** Real Postgres semantics (constraints, `timestamptz`, `jsonb`, transactions, `ILIKE`, `uuid`) with zero setup. The repository is plain SQL behind a small `Database` interface: embedded PGlite locally and `node-postgres` (`pg`) when `DATABASE_URL` is set in production — the same schema and queries on both.
+- **Why a BFF?** The UI needs one dashboard call, track labels, feature flags, and a stable public contract. Keeping aggregation and shaping in the BFF lets the domain API stay focused on rules and data. The BFF contains no business rules; it cannot decide whether a session may be scheduled.
+- **Why a single Node process in production?** `npm run build` produces a static Next.js export plus one esbuild-bundled backend host (`apps/backend-host`). In production that host serves the static UI on the public `PORT`, mounts the BFF at `/backend`, and keeps catalog + domain API on loopback. They are the same three Express apps with the same HTTP contracts, in one runtime process instead of several. With `DATABASE_URL` pointing at networked PostgreSQL the process stays small enough for a 512 MB free instance; embedded PGlite mode still needs ~400–600 MB RSS and a host with at least 1 GB RAM.
+- **Why PostgreSQL via PGlite?** Real Postgres semantics (constraints, `timestamptz`, `jsonb`, transactions, `ILIKE`, `uuid`) with zero setup. The repository is plain SQL behind a small `Database` interface: embedded PGlite locally and `node-postgres` (`pg`) when `DATABASE_URL` is set in production, with the same schema and queries on both.
 - **Why atomic create-with-intent?** Without it, "create then schedule" can leave an orphan draft when the schedule conflicts. One transaction makes the user's intent all-or-nothing.
-- **Why reconcile time on read?** A demo should not need a cron worker. Status transitions driven by time are applied lazily in the same transaction as reads/writes, with system events recorded in the audit trail. For production, an idempotent scheduled worker would move this out of the request path.
-- **Why Zod in a shared package?** One source of truth for field rules, request bodies and response shapes used by the API, the BFF and the web forms. The API additionally merges cross-field issues with field errors so a `422` reports every problem at once.
+- **Why reconcile time on read?** A demo should not need a cron worker. Status transitions driven by time are applied lazily in the same transaction as reads and writes, with system events recorded in the audit trail. A production system would move this to an idempotent scheduled worker.
+- **Why Zod in a shared package?** One source of truth for field rules, request bodies, and response shapes used by the API, the BFF, and the web forms. The API also merges cross-field issues with field errors so a `422` reports every problem at once.
 - **Why these UI choices?** One primary action per screen, progressive disclosure in the wizard, defaults that already make sense (25 seats for 14 days starting tomorrow), empty/loading/error states everywhere, and a live attendee preview so program teams see the outcome before committing.
 
-Full list, limitations and next steps: [`docs/decisions.md`](docs/decisions.md).
+Full list, limitations, and next steps: [`docs/decisions.md`](docs/decisions.md).
 
 ## Security notes & limitations (on purpose, this is a demo)
 
-- **No real authentication.** A demo workspace switcher sends `X-Demo-Workspace`; the BFF translates it to the internal `X-Workspace-Id`. The API scopes every query by workspace and returns `404` for other workspaces' sessions (no existence leak). Replacing this with real auth (OIDC/session) is explicitly out of scope — the seam is isolated in the BFF.
-- **Embedded or networked database.** PGlite is ideal for a zero-setup local demo, and `DATABASE_URL` switches the same repository to networked PostgreSQL via `pg` for small free hosts. Schema creation is idempotent DDL (`CREATE TABLE IF NOT EXISTS`); versioned migrations would replace it in a real product.
-- **Rate limiting, email and payments** are out of scope.
-- **No real attendees or bookings.** No checkout, seat reservation or payment processing; the public schedule is a preview of live sessions.
+- There is no real authentication. A demo workspace switcher sends `X-Demo-Workspace`; the BFF translates it to the internal `X-Workspace-Id`. The API scopes every query by workspace and returns `404` for other workspaces' sessions (no existence leak). Replacing this with real auth (OIDC/session) is explicitly out of scope; the seam is isolated in the BFF.
+- The database can be embedded or networked. PGlite is ideal for a zero-setup local demo, and `DATABASE_URL` switches the same repository to networked PostgreSQL via `pg` for small free hosts. Schema creation is idempotent DDL (`CREATE TABLE IF NOT EXISTS`); versioned migrations would replace it in a real product.
+- Rate limiting, email, and payments are out of scope.
+- There are no real attendees or bookings. No checkout, seat reservation, or payment processing; the public schedule is a preview of live sessions.
 
 ## License
 

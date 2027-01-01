@@ -2,7 +2,7 @@
 
 ## 1. Context
 
-The demo answers one product question: **can a training provider launch and manage a workshop session without an operations ticket, without breaking business rules?**
+The demo answers one product question: **can a training provider launch and manage a workshop session without an operations ticket and without breaking business rules?**
 
 It is split into small deployables so each concern has a clear owner:
 
@@ -49,7 +49,7 @@ web ──(Idempotency-Key, body + intent)──▶ bff ──▶ api
                                                   └─ COMMIT → 201 + Location
 ```
 
-- The same transaction guarantees a failed **schedule** or **publish** intent never leaves an orphan draft behind.
+- The same transaction guarantees that a failed **schedule** or **publish** intent never leaves an orphan draft behind.
 - If the browser retries the same payload (same key), the API replays the stored response with `Idempotency-Replayed: true`; a different payload with the same key is rejected with `409 idempotency-conflict`.
 
 ### 2.3 Lifecycle action (`POST /api/v1/sessions/:id/actions`)
@@ -91,9 +91,9 @@ Returns only `active` sessions (reconciled first), sorted by soonest end, plus w
 | `system: activated` | `scheduled`           | `startsAt <= now < endsAt`                                                             |
 | `system: ended`     | `scheduled`, `active` | `endsAt <= now` (`endedAt = endsAt`)                                                   |
 
-**Overlap rule:** two sessions in the same workspace and track cannot be `scheduled` or `active` over intersecting windows, using half-open intervals `[start, end)`. Touching windows (new start == existing end) are allowed. Drafts are exempt until they are scheduled or published.
+Two sessions in the same workspace and track cannot be `scheduled` or `active` over intersecting windows, using half-open intervals `[start, end)`. Touching windows (new start == existing end) are allowed. Drafts are exempt until they are scheduled or published.
 
-**Capacity rules (shared Zod contract):** seat capacity is a whole number `1..500`; window must end after it starts and last at most 120 days; title 3–80 characters; description ≤ 280 characters.
+Capacity rules come from the shared Zod contract: seat capacity is a whole number `1..500`; the window must end after it starts and last at most 120 days; the title is 3–80 characters; the description is ≤ 280 characters.
 
 ## 4. Data model
 
@@ -160,22 +160,22 @@ All errors are RFC 9457 `application/problem+json` documents:
 
 - `type` is a stable identifier; `detail` is human-readable and safe to show.
 - Validation failures (`422`) include every problem in one response: regular field errors plus cross-field issues (capacity bounds, date ordering, 120-day limit).
-- BFF forwards upstream problems unchanged (except `instance`/`requestId` which describe the BFF request). Network failures to the domain API become `502 upstream-unavailable`; the browser maps unreachable BFF to a friendly network problem.
-- Unhandled errors return a generic `500 internal-error` — no stack traces or SQL leak to clients; details go to structured logs keyed by `requestId`.
+- BFF forwards upstream problems unchanged (except `instance`/`requestId`, which describe the BFF request). Network failures to the domain API become `502 upstream-unavailable`; the browser maps an unreachable BFF to a friendly network problem.
+- Unhandled errors return a generic `500 internal-error` with no stack traces or SQL leaked to clients. Details go to structured logs keyed by `requestId`.
 
 ## 6. Observability
 
 - Every request gets an `X-Request-Id` (reused from the incoming header when present) that is propagated web → BFF → domain API and echoed in responses and problem documents.
-- API, BFF and catalog log one structured line per completed request (`requestId`, `method`, `path`, `status`, `durationMs`) via pino.
-- pino logs are JSON in every environment (easy to ship to any log platform).
+- API, BFF, and catalog log one structured line per completed request (`requestId`, `method`, `path`, `status`, `durationMs`) via pino.
+- pino logs are JSON in every environment, which makes them easy to ship to any log platform.
 
 ## 7. Frontend architecture
 
 - **App Router** with client-rendered views that fetch the BFF through `/backend/*`. Pages: Overview (`/`), Sessions (`/sessions`), Builder (`/sessions/new`), Detail (`/sessions/detail/?id=<uuid>`), Edit draft (`/sessions/edit/?id=<uuid>`), Public schedule (`/schedule`).
 - **Providers:** `AppProvider` (workspaces, current workspace context, feature flags, demo workspace persisted in `localStorage`) and `ToastProvider` (accessible `aria-live` notifications).
-- **State:** local component state plus small pure helpers (`lib/format.ts`, `lib/timeline.ts`, `lib/api.ts`). No global data-cache library — every mutation refreshes the affected detail page after success, and AbortController cancels stale requests on filter changes.
+- **State:** local component state plus small pure helpers (`lib/format.ts`, `lib/timeline.ts`, `lib/api.ts`). There is no global data-cache library; every mutation refreshes the affected detail page after success, and `AbortController` cancels stale requests on filter changes.
 - **Validation:** the builder runs the exact shared Zod schema, maps issues to fields, blocks progression per step, and maps server `422 errors[]` back to the right step if the server rejects something.
-- **Design system:** Tailwind v4 `@theme` tokens (background, surface tones, ink/muted/faint text, indigo accent, teal secondary, semantic status colors), custom `.field` / `.glass-card` / `.hero-glow` primitives, Geist Sans + Geist Mono (mono for numerics, IDs and timestamps). Motion is CSS-only, subtle and disabled under `prefers-reduced-motion`.
+- **Design system:** Tailwind v4 `@theme` tokens (background, surface tones, ink/muted/faint text, indigo accent, teal secondary, semantic status colors), custom `.field` / `.glass-card` / `.hero-glow` primitives, Geist Sans + Geist Mono (mono for numerics, IDs, and timestamps). Motion is CSS-only, subtle, and disabled under `prefers-reduced-motion`.
 
 ## 8. Production evolution
 
@@ -185,17 +185,17 @@ This is a deliberate demo, not a production system. The shortest path to product
 2. Swap the embedded PGlite database for a managed PostgreSQL cluster behind the same repository interface; move DDL into versioned migrations.
 3. Move time-based reconciliation into an idempotent scheduled worker with row-level locking (`SELECT ... FOR UPDATE SKIP LOCKED`) so status changes happen even when nobody reads the dashboard.
 4. Add real authorization (workspace roles: viewer/editor) and an audit log actor derived from the authenticated user.
-5. Add observability exporters (OpenTelemetry traces/metrics), rate limiting at the edge and automated backups.
+5. Add observability exporters (OpenTelemetry traces/metrics), rate limiting at the edge, and automated backups.
 
 ## 9. Production deployment host (single process)
 
 `npm run build` produces two artifacts: a static Next.js export (`apps/web/out`, with `trailingSlash: true`) and an esbuild-bundled backend host (`apps/backend-host/dist/server.mjs`). In production (`node scripts/start-prod.mjs`, used by `render.yaml`):
 
-- **One Node process** serves the static UI on the public `PORT` (`0.0.0.0`) and mounts the BFF Express app at `/backend`, so the browser keeps calling same-origin `/backend/api/v1/*`.
-- The catalog (4003) and domain API (4001) still run as separate Express apps on **loopback** inside the same process, and the BFF calls them over HTTP exactly as in development.
-- With `DATABASE_URL` set, the API uses networked PostgreSQL and seeds it on first boot; without it, embedded PGlite lives on local disk (ephemeral-disk hosts reset to seeded demo data on each restart, expected).
+- One Node process serves the static UI on the public `PORT` (`0.0.0.0`) and mounts the BFF Express app at `/backend`, so the browser keeps calling same-origin `/backend/api/v1/*`.
+- The catalog (4003) and domain API (4001) still run as separate Express apps on loopback inside the same process, and the BFF calls them over HTTP exactly as in development.
+- With `DATABASE_URL` set, the API uses networked PostgreSQL and seeds it on first boot; without it, embedded PGlite lives on local disk (ephemeral-disk hosts reset to seeded demo data on each restart, which is expected).
 - Dynamic screens use query parameters (`/sessions/detail/?id=<uuid>`, `/sessions/edit/?id=<uuid>`) so the UI can be fully static-exported.
 
-**Runtime database:** when `DATABASE_URL` is set, the domain API connects to that PostgreSQL server through `node-postgres` (`pg`) instead of PGlite; migrations and seed run idempotently on boot. This keeps the process around ~80–150 MB RSS, which fits a Render free instance (512 MB) with a free Render Postgres (or any external PostgreSQL such as Neon). `render.yaml` provisions the web service and database together and injects `DATABASE_URL`.
+**Runtime database:** when `DATABASE_URL` is set, the domain API connects to that PostgreSQL server through `node-postgres` (`pg`) instead of PGlite; migrations and seed run idempotently on boot. This keeps the process around ~80–150 MB RSS, which fits a Render free instance (512 MB) with a free Render Postgres or any external PostgreSQL such as Neon. `render.yaml` provisions the web service and database together and injects `DATABASE_URL`.
 
-**Memory note (learned the hard way):** without `DATABASE_URL`, the single process uses embedded PGlite and settles around 350–600 MB RSS, spiking while PGlite initializes. A Render free instance (512 MB) was OOM-killed during startup (`used over 512Mi`) in that mode, even after collapsing from four Node processes to one; embedded PGlite mode therefore needs a host/plan with ≥ 1 GB RAM.
+A note on memory, learned the hard way: without `DATABASE_URL`, the single process uses embedded PGlite and settles around 350–600 MB RSS, spiking while PGlite initializes. A Render free instance (512 MB) was OOM-killed during startup (`used over 512Mi`) in that mode, even after collapsing from four Node processes to one. Embedded PGlite mode therefore needs a host or plan with ≥ 1 GB RAM.
