@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
-import type { PGlite } from '@electric-sql/pglite';
 import type { ZodType } from 'zod';
 import {
   PROBLEM_TYPES,
@@ -23,7 +22,7 @@ import {
 import { assertEditableDraft, needsOverlapCheck, planTransition } from './domain/sessionRules';
 import { ApiProblem, problem, validationProblem } from './errors';
 import { SessionRepository, type SessionDraftFields } from './repository';
-import type { Db } from './db';
+import type { Database, Db } from './db';
 
 export interface ApiLogger {
   info(payload: Record<string, unknown>, message?: string): void;
@@ -31,7 +30,7 @@ export interface ApiLogger {
 }
 
 export interface CreateApiAppOptions {
-  db: PGlite;
+  db: Database;
   now?: () => Date;
   logger?: ApiLogger;
 }

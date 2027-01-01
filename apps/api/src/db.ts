@@ -1,8 +1,15 @@
 import type { PGlite } from '@electric-sql/pglite';
 
-/** Minimal query surface shared by PGlite and its transaction handle. */
+/** Minimal query surface shared by PGlite, node-postgres and their transaction handles. */
 export interface Db {
   query<T>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
+}
+
+/** A database connection that can run DDL, transactions and clean up after itself. */
+export interface Database extends Db {
+  exec(sql: string): Promise<void>;
+  transaction<T>(work: (tx: Db) => Promise<T>): Promise<T>;
+  close(): Promise<void>;
 }
 
 export const SCHEMA_SQL = `
@@ -56,6 +63,32 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
 );
 `;
 
-export async function migrate(db: PGlite): Promise<void> {
+export async function migrate(db: Database): Promise<void> {
   await db.exec(SCHEMA_SQL);
+}
+
+/** Wraps an embedded PGlite instance behind the shared Database interface. */
+export function pgliteDatabase(pg: PGlite): Database {
+  return {
+    async query<T>(sql: string, params?: unknown[]): Promise<{ rows: T[] }> {
+      const result = await pg.query<T>(sql, params as never[]);
+      return { rows: result.rows };
+    },
+    async exec(sql: string): Promise<void> {
+      await pg.exec(sql);
+    },
+    async transaction<T>(work: (tx: Db) => Promise<T>): Promise<T> {
+      return pg.transaction(async (tx) =>
+        work({
+          async query<R>(sql: string, params?: unknown[]): Promise<{ rows: R[] }> {
+            const result = await tx.query<R>(sql, params as never[]);
+            return { rows: result.rows };
+          },
+        }),
+      );
+    },
+    async close(): Promise<void> {
+      await pg.close();
+    },
+  };
 }

@@ -3,7 +3,7 @@ import express, { type Express } from 'express';
 import { PGlite } from '@electric-sql/pglite';
 import { TRACKS, WORKSPACES, type TrackInfo } from '@mcp/shared';
 import { createApiApp } from '../../api/src/app';
-import { migrate } from '../../api/src/db';
+import { migrate, pgliteDatabase } from '../../api/src/db';
 import { seedDemoData } from '../../api/src/seed';
 import { createBffApp } from '../src/app';
 import type { FetchLike } from '../src/clients';
@@ -97,7 +97,7 @@ export interface TestBff {
 export async function setupTestBff(
   options: { featureScheduling?: boolean; catalogLabelPrefix?: string } = {},
 ): Promise<TestBff> {
-  const db = new PGlite();
+  const db = pgliteDatabase(new PGlite());
   await migrate(db);
   await seedDemoData(db, TEST_NOW);
   let current = new Date(TEST_NOW.getTime());

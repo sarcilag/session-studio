@@ -1,7 +1,8 @@
 import { PGlite } from '@electric-sql/pglite';
 import type { Express } from 'express';
 import { createApiApp } from '../src/app';
-import { migrate } from '../src/db';
+import type { Database } from '../src/db';
+import { migrate, pgliteDatabase } from '../src/db';
 import { seedDemoData } from '../src/seed';
 
 export const TEST_NOW = new Date('2027-03-10T12:00:00.000Z');
@@ -11,7 +12,7 @@ export const HOUR_MS = 3_600_000;
 const silentLogger = { info: () => undefined, error: () => undefined };
 
 export interface TestApi {
-  db: PGlite;
+  db: Database;
   app: Express;
   now(): Date;
   advance(ms: number): void;
@@ -20,7 +21,7 @@ export interface TestApi {
 }
 
 export async function setupTestApi(options: { seed?: boolean; now?: Date } = {}): Promise<TestApi> {
-  const db = new PGlite();
+  const db = pgliteDatabase(new PGlite());
   await migrate(db);
   let current = new Date(options.now ?? TEST_NOW.getTime());
   const now = () => new Date(current.getTime());

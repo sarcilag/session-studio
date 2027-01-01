@@ -193,7 +193,9 @@ This is a deliberate demo, not a production system. The shortest path to product
 
 - **One Node process** serves the static UI on the public `PORT` (`0.0.0.0`) and mounts the BFF Express app at `/backend`, so the browser keeps calling same-origin `/backend/api/v1/*`.
 - The catalog (4003) and domain API (4001) still run as separate Express apps on **loopback** inside the same process, and the BFF calls them over HTTP exactly as in development.
-- Embedded PostgreSQL (PGlite) lives on local disk; ephemeral-disk hosts reset to seeded demo data on each restart (expected).
+- With `DATABASE_URL` set, the API uses networked PostgreSQL and seeds it on first boot; without it, embedded PGlite lives on local disk (ephemeral-disk hosts reset to seeded demo data on each restart, expected).
 - Dynamic screens use query parameters (`/sessions/detail/?id=<uuid>`, `/sessions/edit/?id=<uuid>`) so the UI can be fully static-exported.
 
-**Memory note (learned the hard way):** the single process settles around 350–600 MB RSS and spikes while PGlite initializes. A Render free instance (512 MB) was OOM-killed during startup (`used over 512Mi`), even after collapsing from four Node processes to one. Running this on Render therefore requires at least the Starter plan (2 GB); Railway or any host with ≥ 1 GB RAM also works. The clean long-term fix is to point the repository at a managed PostgreSQL instance instead of embedded PGlite (out of scope for the free demo).
+**Runtime database:** when `DATABASE_URL` is set, the domain API connects to that PostgreSQL server through `node-postgres` (`pg`) instead of PGlite; migrations and seed run idempotently on boot. This keeps the process around ~80–150 MB RSS, which fits a Render free instance (512 MB) with a free Render Postgres (or any external PostgreSQL such as Neon). `render.yaml` provisions the web service and database together and injects `DATABASE_URL`.
+
+**Memory note (learned the hard way):** without `DATABASE_URL`, the single process uses embedded PGlite and settles around 350–600 MB RSS, spiking while PGlite initializes. A Render free instance (512 MB) was OOM-killed during startup (`used over 512Mi`) in that mode, even after collapsing from four Node processes to one; embedded PGlite mode therefore needs a host/plan with ≥ 1 GB RAM.

@@ -1,4 +1,8 @@
-# NOTE: the free plan (512 MB) runs out of memory while PGlite initializes; use at least the Starter plan (2 GB).
+# Free deployment: one Node web service + Render Postgres (both free plan).
+# The web service gets DATABASE_URL from the database below, so runtime uses
+# networked PostgreSQL instead of embedded PGlite and fits the 512 MB free instance.
+# Render's free Postgres expires 30 days after creation; for a permanent demo,
+# point DATABASE_URL at any PostgreSQL (Neon free, Supabase, ...) instead.
 services:
   - type: web
     name: session-studio
@@ -15,3 +19,14 @@ services:
         value: 'true'
       - key: LOG_LEVEL
         value: info
+      - key: DATABASE_URL
+        fromDatabase:
+          name: session-studio-db
+          property: connectionString
+
+databases:
+  - name: session-studio-db
+    plan: free
+    region: oregon
+    databaseName: session_studio
+    user: session_studio

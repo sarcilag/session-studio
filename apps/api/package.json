@@ -2,7 +2,7 @@
   "name": "@mcp/api",
   "version": "0.0.0",
   "private": true,
-  "description": "Domain API: sessions, lifecycle rules, audit trail and idempotency on PostgreSQL (PGlite).",
+  "description": "Domain API: sessions, lifecycle rules, audit trail and idempotency on PostgreSQL (embedded PGlite or DATABASE_URL via node-postgres).",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -17,12 +17,15 @@
     "dotenv": "^18.0.10",
     "express": "^5.1.0",
     "helmet": "^8.0.0",
+    "pg": "^8.23.1",
     "pino": "^9.13.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite-socket": "^0.3.5",
     "@types/express": "^5.0.3",
     "@types/node": "^22.18.0",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^6.0.3",
     "supertest": "^7.1.0",
     "vitest": "^5.1.2"

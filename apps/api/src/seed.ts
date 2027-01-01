@@ -1,6 +1,5 @@
-import type { PGlite } from '@electric-sql/pglite';
 import type { SessionStatus, TrackId } from '@mcp/shared';
-import type { Db } from './db';
+import type { Database, Db } from './db';
 import { SessionRepository } from './repository';
 
 interface SeedSpec {
@@ -250,11 +249,11 @@ async function seedOne(repo: SessionRepository, tx: Db, spec: SeedSpec, now: Dat
  * Seeds two synthetic demo workspaces with realistic sessions and audit
  * history relative to `now`. No-op when sessions already exist.
  */
-export async function seedDemoData(pg: PGlite, now: Date = new Date()): Promise<boolean> {
-  const existing = await pg.query<{ count: number }>('SELECT COUNT(*)::int AS count FROM sessions');
+export async function seedDemoData(db: Database, now: Date = new Date()): Promise<boolean> {
+  const existing = await db.query<{ count: number }>('SELECT COUNT(*)::int AS count FROM sessions');
   if ((existing.rows[0]?.count ?? 0) > 0) return false;
 
-  const repo = new SessionRepository(pg);
+  const repo = new SessionRepository(db);
   await repo.transaction(async (tx) => {
     for (const spec of SEED_SPECS) {
       await seedOne(repo, tx, spec, now);

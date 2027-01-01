@@ -1,4 +1,3 @@
-import type { PGlite } from '@electric-sql/pglite';
 import {
   PROBLEM_TYPES,
   SESSION_STATUSES,
@@ -9,7 +8,7 @@ import {
   type SessionSummary,
   type TrackId,
 } from '@mcp/shared';
-import type { Db } from './db';
+import type { Database, Db } from './db';
 import { problem } from './errors';
 
 const SESSION_COLUMNS =
@@ -130,15 +129,15 @@ export interface IdempotencyRecord {
 }
 
 export class SessionRepository {
-  constructor(private readonly pg: PGlite) {}
+  constructor(private readonly database: Database) {}
 
-  /** Adapter so the PGlite connection can be used wherever a Db is expected. */
+  /** Shared query surface for reads that do not need an explicit transaction handle. */
   db(): Db {
-    return this.pg as unknown as Db;
+    return this.database;
   }
 
   async transaction<T>(work: (tx: Db) => Promise<T>): Promise<T> {
-    return this.pg.transaction(async (tx) => work(tx as unknown as Db));
+    return this.database.transaction(work);
   }
 
   async findById(q: Db, id: string): Promise<Session | null> {

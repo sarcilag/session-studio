@@ -1,11 +1,8 @@
-import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
 import dotenv from 'dotenv';
 import pino from 'pino';
 import { createApiApp } from './app';
-import { migrate } from './db';
-import { seedDemoData } from './seed';
+import { openDatabase } from './database';
 
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env'), quiet: true });
 
@@ -18,11 +15,12 @@ const logger = {
 const dataDir = path.resolve(process.cwd(), process.env.PGLITE_DATA_DIR ?? '../../.data/pg');
 
 async function main(): Promise<void> {
-  await mkdir(dataDir, { recursive: true });
-  const db = new PGlite(dataDir);
-  await migrate(db);
-  const seeded = await seedDemoData(db, new Date());
-  logger.info({ dataDir, seeded }, 'Database ready');
+  const { db, info } = await openDatabase({
+    dataDir,
+    databaseUrl: process.env.DATABASE_URL,
+    now: new Date(),
+  });
+  logger.info(info, 'Database ready');
 
   const app = createApiApp({ db, logger });
   // Loopback only: this service is internal; only the web app is public (PORT).

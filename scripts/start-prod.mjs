@@ -6,7 +6,7 @@
  * - `apps/web/out` (Next.js static export) on the public `PORT` (0.0.0.0)
  * - the BFF mounted at `/backend` on the same public port
  * - catalog + domain API on loopback ports 4003 / 4001
- * - embedded PostgreSQL (PGlite) on local disk
+ * - PostgreSQL from DATABASE_URL when set, else embedded PGlite on local disk
  *
  * Run `npm run build` first. Locally: `npm run dev` is the development setup.
  * This file only sets environment defaults and imports the bundled backend host

@@ -10,17 +10,14 @@
  *
  * The three Express apps and their HTTP contracts are identical in both modes.
  */
-import { mkdir } from 'node:fs/promises';
 import type { Server } from 'node:http';
 import path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
 import dotenv from 'dotenv';
 import express from 'express';
 import pino from 'pino';
 import { createCatalogApp } from '../../catalog-sim/src/app';
 import { createApiApp } from '../../api/src/app';
-import { migrate } from '../../api/src/db';
-import { seedDemoData } from '../../api/src/seed';
+import { openDatabase } from '../../api/src/database';
 import { createBffApp } from '../../bff/src/app';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env'), quiet: true });
@@ -44,15 +41,20 @@ const log = {
 };
 
 async function main(): Promise<void> {
-  await mkdir(dataDir, { recursive: true });
+  // DATABASE_URL enables a networked PostgreSQL (Render Postgres, Neon, ...), which
+  // keeps the process small enough for 512 MB free instances. Without it the demo
+  // falls back to embedded PGlite on local disk (zero setup locally).
   // PGlite's default initial WASM memory is 128 MB and can grow by copying, which
   // creates a large transient RSS peak. Hosts with small memory limits can set
   // PGLITE_INITIAL_MEMORY (bytes) to allocate the expected size up front.
   const initialMemory = Number(process.env.PGLITE_INITIAL_MEMORY ?? 0);
-  const db = new PGlite(dataDir, initialMemory > 0 ? { initialMemory } : undefined);
-  await migrate(db);
-  const seeded = await seedDemoData(db, new Date());
-  log.info({ dataDir, seeded }, 'Database ready');
+  const { db, info } = await openDatabase({
+    dataDir,
+    databaseUrl: process.env.DATABASE_URL,
+    now: new Date(),
+    initialMemory,
+  });
+  log.info(info, 'Database ready');
 
   const catalogApp = createCatalogApp();
   const apiApp = createApiApp({ db, logger: log });
