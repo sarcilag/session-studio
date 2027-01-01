@@ -38,7 +38,7 @@ This demo was designed from scratch as an independent build. Before writing code
 ## Honest limitations
 
 - Demo authentication (workspace header). No real users, roles, or permissions enforcement beyond workspace scoping.
-- PGlite is a single-process embedded database; no connection pooling or high availability. With `DATABASE_URL` the API uses a small `pg` pool (default max 5); Render's free Postgres expires after 30 days, so a permanent deployment should point `DATABASE_URL` at a long-lived free PostgreSQL (Neon).
+- PGlite is a single-process embedded database; no connection pooling or high availability. With `DATABASE_URL` the API uses a small `pg` pool (default max 5); The live demo points `DATABASE_URL` at a free Neon PostgreSQL project, which does not expire (Render's own free Postgres expires after 30 days).
 - Reconciliation runs on request; a dormant session only flips to `active`/`ended` on the next read.
 - No OpenAPI document and no end-to-end browser test suite in CI yet. The flows were verified manually in the browser; API/BFF/web integration tests cover the logic.
 - No public deployment is wired up yet; the quick start runs everything locally.

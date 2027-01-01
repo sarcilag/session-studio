@@ -6,7 +6,7 @@
 
 A self-service scheduling portal for training providers. Create a session, set its seat capacity and window, publish it now or schedule it for later, and preview what attendees will see. Business rules, an audit trail, and an API that behaves like a production service sit behind it.
 
-Built as an independent, runnable full-stack demo with Next.js, TypeScript, a Node.js BFF and domain API, and real PostgreSQL (embedded PGlite, so no Docker is required).
+Built as an independent, runnable full-stack demo with Next.js, TypeScript, a Node.js BFF and domain API, and real PostgreSQL (embedded PGlite locally, Neon free in the live demo; no Docker required).
 
 > **Independent demo.** Workspaces, sessions, operators, and every record are synthetic. Built from scratch; not affiliated with, derived from, or containing code, data, or UI from any employer.
 
@@ -140,12 +140,12 @@ The repo ships a production entry point, `scripts/start-prod.mjs`, that serves e
 
 **Database at runtime:**
 
-- **`DATABASE_URL` set (recommended for small free instances):** the API connects to that PostgreSQL server through `pg`. The process stays around **~80–150 MB RSS**, so a **Render free instance (512 MB)** works. `render.yaml` provisions a free web service plus a free Render Postgres and wires `DATABASE_URL` automatically. Render's free Postgres **expires 30 days after creation**; for a permanent demo, create a free Neon project and set `DATABASE_URL` on the service instead (any standard PostgreSQL works).
+- **`DATABASE_URL` set (recommended for small free instances):** the API connects to that PostgreSQL server through `pg`. The process stays around **~80–150 MB RSS**, so a **Render free instance (512 MB)** works. The live demo uses a free **Neon** PostgreSQL project (no expiry, scales to zero when idle) with Render's free web service; any standard PostgreSQL works the same way.
 - **`DATABASE_URL` not set:** the API uses embedded **PGlite** on local disk. PGlite's WASM Postgres settles around **~350–600 MB RSS** and can spike higher during first-time database init. A **Render free instance (512 MB) runs out of memory** with PGlite (verified in practice); use this mode locally or on a host with **≥ 1 GB RAM** (Render Starter, Railway, etc.).
 
 Free web instances sleep after idle traffic and take about a minute to wake. The database is seeded on first boot; ephemeral hosts reset to the seeded demo state on restart, which is expected for a demo.
 
-- Render: [`render.yaml`](render.yaml) defines the free Node web service (build `npm ci && npm run build`, start `node scripts/start-prod.mjs`, health check `/`, Node 22) and the free Postgres database `session-studio-db`. Create the Blueprint; no manual environment variables are needed.
+- Render: [`render.yaml`](render.yaml) defines the free Node web service (build `npm ci && npm run build`, start `node scripts/start-prod.mjs`, health check `/`, Node 22). Create the Blueprint, then set `DATABASE_URL` in the service's Environment settings to a Neon (or other) PostgreSQL connection string; the Blueprint leaves it unset because credentials never live in the repo.
 - Any Node host with ≥ 1 GB RAM: build `npm run build`, start `npm run start:prod` (or `node scripts/start-prod.mjs`), Node 22+; no extra services or environment variables required.
 - Any Node host with `DATABASE_URL` set: same build and start commands, plus a reachable PostgreSQL connection string.
 
