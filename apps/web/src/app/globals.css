@@ -1,0 +1,192 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: #07070c;
+  --color-bg-soft: #0b0b13;
+  --color-surface: #11111b;
+  --color-surface-2: #171725;
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-line-strong: rgba(255, 255, 255, 0.16);
+  --color-ink: #f4f3fb;
+  --color-muted: #9c99b2;
+  --color-faint: #6f6c85;
+  --color-accent: #8b7bff;
+  --color-accent-2: #2dd4bf;
+  --color-warn: #fbbf24;
+  --color-danger: #fb7185;
+  --color-success: #34d399;
+
+  --font-sans:
+    var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --animate-rise: rise 0.5s cubic-bezier(0.21, 0.98, 0.35, 1) both;
+  --animate-fade: fade 0.35s ease both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 currentColor;
+    opacity: 0.55;
+  }
+  70% {
+    box-shadow: 0 0 0 6px currentColor;
+    opacity: 0;
+  }
+  100% {
+    box-shadow: 0 0 0 0 currentColor;
+    opacity: 0;
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgba(139, 123, 255, 0.35);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  input[type='datetime-local']::-webkit-calendar-picker-indicator {
+    filter: invert(0.8);
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .app-backdrop {
+    background:
+      radial-gradient(1100px 520px at 8% -8%, rgba(139, 123, 255, 0.16), transparent 60%),
+      radial-gradient(900px 480px at 100% 0%, rgba(45, 212, 191, 0.09), transparent 55%),
+      var(--color-bg);
+  }
+
+  .glass-card {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+    border: 1px solid var(--color-line);
+    box-shadow:
+      0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
+      0 24px 60px -32px rgba(0, 0, 0, 0.7);
+  }
+
+  .hero-glow {
+    background:
+      radial-gradient(620px 260px at 12% 0%, rgba(139, 123, 255, 0.28), transparent 65%),
+      radial-gradient(520px 240px at 95% 20%, rgba(45, 212, 191, 0.18), transparent 60%),
+      linear-gradient(135deg, rgba(23, 23, 37, 0.95), rgba(13, 13, 22, 0.95));
+  }
+
+  .field {
+    width: 100%;
+    border-radius: 0.85rem;
+    border: 1px solid var(--color-line);
+    background: rgba(8, 8, 14, 0.65);
+    padding: 0.7rem 0.9rem;
+    font-size: 0.925rem;
+    color: var(--color-ink);
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      background-color 150ms ease;
+  }
+
+  .field::placeholder {
+    color: var(--color-faint);
+  }
+
+  .field:hover {
+    border-color: var(--color-line-strong);
+  }
+
+  .field:focus {
+    outline: none;
+    border-color: rgba(139, 123, 255, 0.7);
+    box-shadow: 0 0 0 4px rgba(139, 123, 255, 0.14);
+    background: rgba(10, 10, 18, 0.9);
+  }
+
+  .field[aria-invalid='true'] {
+    border-color: rgba(251, 113, 133, 0.7);
+    box-shadow: 0 0 0 4px rgba(251, 113, 133, 0.12);
+  }
+
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.07), transparent);
+    animation: shimmer 1.6s infinite;
+  }
+
+  .pulse-dot {
+    position: relative;
+  }
+
+  .pulse-dot::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 9999px;
+    animation: pulse-ring 2.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  }
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.001ms !important;
+  }
+}

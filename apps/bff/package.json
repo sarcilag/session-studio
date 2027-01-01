@@ -1,0 +1,29 @@
+{
+  "name": "@mcp/bff",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Backend-for-Frontend: aggregates the domain API and catalog service, enforces feature flags and shapes UI-ready payloads.",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@mcp/shared": "*",
+    "dotenv": "^18.0.10",
+    "express": "^5.1.0",
+    "helmet": "^8.0.0",
+    "pino": "^9.13.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/node": "^22.18.0",
+    "@types/supertest": "^6.0.3",
+    "supertest": "^7.1.0",
+    "vitest": "^5.1.2"
+  }
+}
