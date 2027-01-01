@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: merchant-campaign-portal
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: FEATURE_SCHEDULING
+        value: 'true'
+      - key: LOG_LEVEL
+        value: info

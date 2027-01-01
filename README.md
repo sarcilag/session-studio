@@ -126,6 +126,20 @@ npm run format:check   # Prettier check
 npm run build          # typecheck + production Next.js build
 ```
 
+## Deploy (single Node service)
+
+The repo ships a production launcher, `scripts/start-prod.mjs`, that runs the four processes on one machine and exposes **only the web port** (`PORT` env var, default `3000`). Next.js rewrites `/backend/*` to the BFF on an internal localhost port, so no CORS or public API URLs are needed. The embedded PostgreSQL lives on local disk: on hosts with ephemeral disks every restart resets the demo to its seeded state (expected for a demo).
+
+- **Render (Blueprint included):** [`render.yaml`](render.yaml) defines a free Node web service with build `npm ci && npm run build`, start `npm run start:prod`, health check `/` and Node 22. Connect the repository and apply the Blueprint.
+- **Railway or any Node host:** build `npm run build`, start `npm start` (alias of `start:prod`), Node 22+, no extra services, databases or environment variables required.
+- Rehearse the production topology locally:
+
+```bash
+npm run build
+PORT=3100 npm run start:prod   # PowerShell: $env:PORT=3100; npm run start:prod
+# http://localhost:3100 and http://localhost:3100/backend/api/v1/session
+```
+
 ## Testing
 
 **92 tests across three layers — `npm test`:**

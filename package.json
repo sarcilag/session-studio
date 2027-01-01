@@ -19,6 +19,8 @@
     "dev:bff": "npm run dev -w @mcp/bff",
     "dev:web": "npm run dev -w @mcp/web",
     "build": "npm run typecheck && npm run build -w @mcp/web",
+    "start": "node scripts/start-prod.mjs",
+    "start:prod": "node scripts/start-prod.mjs",
     "typecheck": "npm run typecheck -w @mcp/shared && npm run typecheck -w @mcp/catalog && npm run typecheck -w @mcp/api && npm run typecheck -w @mcp/bff && npm run typecheck -w @mcp/web",
     "test": "npm run test -w @mcp/api && npm run test -w @mcp/bff && npm run test -w @mcp/web",
     "test:watch": "concurrently -k -n api,bff,web -c cyan,magenta,green \"npm:test:watch -w @mcp/api\" \"npm:test:watch -w @mcp/bff\" \"npm:test:watch -w @mcp/web\"",
