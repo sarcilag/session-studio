@@ -1,0 +1,17 @@
+{
+  "name": "@mcp/backend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Single-process host for the catalog, domain API and BFF services (local dev and single-service deploys).",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.0",
+    "@mcp/shared": "*",
+    "dotenv": "^18.0.10",
+    "pino": "^9.13.0"
+  }
+}

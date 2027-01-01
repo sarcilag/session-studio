@@ -2,20 +2,21 @@
 /**
  * Single-entry launcher for managed Node hosts (Render, Railway, Fly, etc.).
  *
- * The public port is the web app (platform `PORT` or 3000). The BFF, domain API
- * and catalog service stay on internal localhost ports; the browser only talks
- * to the web origin, whose `/backend/*` rewrite forwards to the BFF.
+ * Public port: the web app (platform `PORT` or 3000).
+ * Internal (loopback only): one backend process hosting catalog, domain API and BFF.
+ * Keeping the backend in a single Node process plus the Next.js server fits a
+ * 512 MB free instance. The browser only talks to the web origin, whose
+ * `/backend/*` rewrite forwards to the BFF on 127.0.0.1.
  *
- * Locally you normally use `npm run dev` instead; use this after `npm run build`
- * to rehearse the production topology.
+ * Use `npm run dev` for local development; run this after `npm run build`.
  */
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const tsxCli = path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs');
 const nextBin = path.join(root, 'node_modules', 'next', 'dist', 'bin', 'next');
+const backendEntry = path.join(root, 'apps', 'backend-host', 'dist', 'server.mjs');
 
 const webPort = Number(process.env.PORT ?? 3000);
 const ports = {
@@ -34,28 +35,17 @@ const childEnv = {
   CATALOG_BASE_URL: process.env.CATALOG_BASE_URL ?? `http://127.0.0.1:${ports.catalog}`,
   // Baked into the Next.js build as the rewrite target; keep the default port.
   BFF_URL: process.env.BFF_URL ?? `http://127.0.0.1:${ports.bff}`,
+  PGLITE_DATA_DIR: process.env.PGLITE_DATA_DIR ?? path.join(root, '.data', 'pg'),
 };
 // Only the web server should bind the platform-assigned public port.
 delete childEnv.PORT;
 
 const services = [
   {
-    name: 'catalog',
-    cwd: path.join(root, 'apps/catalog-sim'),
+    name: 'backend',
+    cwd: root,
     command: process.execPath,
-    args: [tsxCli, 'src/server.ts'],
-  },
-  {
-    name: 'api',
-    cwd: path.join(root, 'apps/api'),
-    command: process.execPath,
-    args: [tsxCli, 'src/server.ts'],
-  },
-  {
-    name: 'bff',
-    cwd: path.join(root, 'apps/bff'),
-    command: process.execPath,
-    args: [tsxCli, 'src/server.ts'],
+    args: [backendEntry],
   },
   {
     name: 'web',
@@ -104,7 +94,7 @@ for (const service of services) {
 }
 
 console.log(
-  `[start-prod] web :${webPort} (public) · bff :${ports.bff} · api :${ports.api} · catalog :${ports.catalog} (internal)`,
+  `[start-prod] web :${webPort} (public) · backend process on loopback :${ports.bff}/:${ports.api}/:${ports.catalog}`,
 );
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));

@@ -70,13 +70,14 @@ Browser
                                       └───────────────────────────────┘
 ```
 
-| Workspace          | Role                     | Port | Notes                                                         |
-| ------------------ | ------------------------ | ---- | ------------------------------------------------------------- |
-| `apps/web`         | Next.js App Router UI    | 3000 | Proxies `/backend/*` to the BFF via `BFF_URL` rewrite         |
-| `apps/bff`         | Backend-for-Frontend     | 4002 | Composition, feature flag, catalog fallback, error forwarding |
-| `apps/api`         | Domain API + PostgreSQL  | 4001 | Rules, state machine, events, idempotency, reconciliation     |
-| `apps/catalog-sim` | Simulated legacy catalog | 4003 | Merchants + category metadata (separate deployable)           |
-| `packages/shared`  | Contracts                | —    | Zod schemas, types, demo reference data, problem types        |
+| Workspace           | Role                        | Port               | Notes                                                                        |
+| ------------------- | --------------------------- | ------------------ | ---------------------------------------------------------------------------- |
+| `apps/web`          | Next.js App Router UI       | 3000               | Proxies `/backend/*` to the BFF via `BFF_URL` rewrite                        |
+| `apps/bff`          | Backend-for-Frontend        | 4002               | Composition, feature flag, catalog fallback, error forwarding                |
+| `apps/api`          | Domain API + PostgreSQL     | 4001               | Rules, state machine, events, idempotency, reconciliation                    |
+| `apps/catalog-sim`  | Simulated legacy catalog    | 4003               | Merchants + category metadata (separate deployable)                          |
+| `apps/backend-host` | Backend host (dev & deploy) | loopback 4001-4003 | Runs catalog + API + BFF in one Node process to fit small instances (512 MB) |
+| `packages/shared`   | Contracts                   | —                  | Zod schemas, types, demo reference data, problem types                       |
 
 More detail: [`docs/architecture.md`](docs/architecture.md) · API reference: [`docs/api.md`](docs/api.md) · Trade-offs and prior art: [`docs/decisions.md`](docs/decisions.md).
 
@@ -97,7 +98,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:3000**. That single command starts the catalog (4003), domain API (4001), BFF (4002) and web app (3000). The API creates its embedded PostgreSQL database in `.data/pg` and seeds two synthetic merchants with realistic campaigns and audit history relative to "now".
+Open **http://localhost:3000**. That single command starts two processes: the **backend host** (catalog `4003`, domain API `4001` and BFF `4002` as three Express apps inside one Node process on loopback) and the **web app** (`3000`). The API creates its embedded PostgreSQL database in `.data/pg` and seeds two synthetic merchants with realistic campaigns and audit history relative to "now". The same services can still be run individually with `dev:catalog`, `dev:api`, `dev:bff` and `dev:web`.
 
 ```bash
 # Optional: customise ports, URLs, feature flag or log level
@@ -128,7 +129,7 @@ npm run build          # typecheck + production Next.js build
 
 ## Deploy (single Node service)
 
-The repo ships a production launcher, `scripts/start-prod.mjs`, that runs the four processes on one machine and exposes **only the web port** (`PORT` env var, default `3000`). Next.js rewrites `/backend/*` to the BFF on an internal localhost port, so no CORS or public API URLs are needed. The embedded PostgreSQL lives on local disk: on hosts with ephemeral disks every restart resets the demo to its seeded state (expected for a demo).
+The repo ships a production launcher, `scripts/start-prod.mjs`, that runs **two processes** on one machine and exposes **only the web port** (`PORT` env var, default `3000`): the Next.js server and a single **backend host** (`apps/backend-host`, bundled by `scripts/build-backend.mjs`) that runs the catalog, domain API and BFF as three Express apps on loopback. Next.js rewrites `/backend/*` to the BFF on `127.0.0.1:4002`, so no CORS or public API URLs are needed. Keeping the backend in one process keeps the whole demo inside a 512 MB free instance. The embedded PostgreSQL lives on local disk: on hosts with ephemeral disks every restart resets the demo to its seeded state (expected for a demo).
 
 - **Render (Blueprint included):** [`render.yaml`](render.yaml) defines a free Node web service with build `npm ci && npm run build`, start `npm run start:prod`, health check `/` and Node 22. Connect the repository and apply the Blueprint.
 - **Railway or any Node host:** build `npm run build`, start `npm start` (alias of `start:prod`), Node 22+, no extra services, databases or environment variables required.
@@ -175,6 +176,7 @@ Domain API runs the same surface under `/api/v1/campaigns*` with `X-Merchant-Id`
 ├── apps/
 │   ├── web/               # Next.js UI (App Router, Tailwind v4)
 │   │   └── src/{app,components,lib,providers,test}
+│   ├── backend-host/      # Runs catalog + domain API + BFF in one Node process (dev & deploy)
 │   ├── bff/               # Express BFF: aggregation, flags, fallbacks
 │   ├── api/               # Express domain API: rules, SQL repo, seed
 │   └── catalog-sim/       # Simulated downstream catalog service
@@ -194,6 +196,7 @@ Domain API runs the same surface under `/api/v1/campaigns*` with `X-Merchant-Id`
 ## Design & engineering decisions (short version)
 
 - **Why a BFF?** The UI needs one dashboard call, catalog labels, feature flags and a stable public contract. Keeping aggregation/shaping in the BFF lets the domain API stay focused on rules and data. The BFF contains no business rules — it cannot decide whether a campaign may be scheduled.
+- **Why a single backend host in production?** The catalog, domain API and BFF remain three Express apps with the same HTTP contracts, but [`apps/backend-host`](apps/backend-host/src/server.ts) runs them on loopback inside one Node process so the demo fits a free 512 MB instance; each service can still run standalone (`dev:catalog`, `dev:api`, `dev:bff`).
 - **Why PostgreSQL via PGlite?** Real Postgres semantics (constraints, `timestamptz`, `jsonb`, transactions, `ILIKE`, `uuid`) with zero setup. The repository is plain SQL behind a small `Queryable` interface, so swapping to a networked Postgres pool is an adapter change, not a rewrite.
 - **Why atomic create-with-intent?** Without it, "create then schedule" can leave an orphan draft when the schedule conflicts. One transaction makes the user's intent all-or-nothing.
 - **Why reconcile time on read?** A demo should not need a cron worker. Status transitions driven by time are applied lazily in the same transaction as reads/writes, with system events recorded in the audit trail. For production, an idempotent scheduled worker would move this out of the request path.

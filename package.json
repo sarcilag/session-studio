@@ -13,15 +13,17 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "concurrently -k -n catalog,api,bff,web -c gray,cyan,magenta,green \"npm:dev:catalog\" \"npm:dev:api\" \"npm:dev:bff\" \"npm:dev:web\"",
+    "dev": "concurrently -k -n backend,web -c cyan,green \"npm:dev:backend\" \"npm:dev:web\"",
+    "dev:backend": "tsx watch apps/backend-host/src/server.ts",
     "dev:catalog": "npm run dev -w @mcp/catalog",
     "dev:api": "npm run dev -w @mcp/api",
     "dev:bff": "npm run dev -w @mcp/bff",
     "dev:web": "npm run dev -w @mcp/web",
-    "build": "npm run typecheck && npm run build -w @mcp/web",
+    "build": "npm run typecheck && npm run build:backend && npm run build -w @mcp/web",
+    "build:backend": "node scripts/build-backend.mjs",
     "start": "node scripts/start-prod.mjs",
     "start:prod": "node scripts/start-prod.mjs",
-    "typecheck": "npm run typecheck -w @mcp/shared && npm run typecheck -w @mcp/catalog && npm run typecheck -w @mcp/api && npm run typecheck -w @mcp/bff && npm run typecheck -w @mcp/web",
+    "typecheck": "npm run typecheck -w @mcp/shared && npm run typecheck -w @mcp/catalog && npm run typecheck -w @mcp/api && npm run typecheck -w @mcp/bff && npm run typecheck -w @mcp/backend && npm run typecheck -w @mcp/web",
     "test": "npm run test -w @mcp/api && npm run test -w @mcp/bff && npm run test -w @mcp/web",
     "test:watch": "concurrently -k -n api,bff,web -c cyan,magenta,green \"npm:test:watch -w @mcp/api\" \"npm:test:watch -w @mcp/bff\" \"npm:test:watch -w @mcp/web\"",
     "lint": "eslint .",
@@ -31,6 +33,7 @@
   "devDependencies": {
     "@eslint/js": "^9.39.0",
     "concurrently": "^9.2.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.0",
     "globals": "^16.0.0",
     "prettier": "^3.6.0",

@@ -187,3 +187,7 @@ This is a deliberate demo, not a production system. The shortest path to product
 3. Move time-based reconciliation into an idempotent scheduled worker with row-level locking (`SELECT ... FOR UPDATE SKIP LOCKED`) so status changes happen even when nobody reads the dashboard.
 4. Add real authorization (merchant roles: viewer/editor) and an audit log actor derived from the authenticated user.
 5. Add observability exporters (OpenTelemetry traces/metrics), rate limiting at the edge and automated backups.
+
+## 9. Deployment host (single process)
+
+For local development and single-service deploys, `apps/backend-host/src/server.ts` mounts the catalog, domain API and BFF Express apps on loopback ports (4003, 4001, 4002) inside **one Node process** while Next.js serves the public `PORT` and rewrites `/backend/*` to `http://127.0.0.1:4002`. The service boundaries, rules and HTTP contracts described above are unchanged; the host only reduces the memory footprint so the demo fits a free 512 MB Render instance (two Node processes instead of four). `scripts/build-backend.mjs` bundles the host with esbuild (third-party packages stay external) and `scripts/start-prod.mjs` launches the backend host plus `next start`.
