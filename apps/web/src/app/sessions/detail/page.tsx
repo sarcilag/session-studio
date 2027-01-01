@@ -422,8 +422,8 @@ function SessionDetailContent() {
               ? `Window starts ${formatCountdown(session.startsAt, nowMs)}`
               : 'Scheduling is in dark launch for this workspace'
             : endsMs <= nowMs
-              ? 'The session window has already ended — edit the draft to pick new dates'
-              : 'Window includes right now — ready to publish'
+              ? 'The session window has already ended. Edit the draft to pick new dates'
+              : 'Window includes right now, ready to publish'
           : session.status === 'ended'
             ? `Ended ${formatRelative(session.endedAt ?? session.endsAt, nowMs)}`
             : `Cancelled ${formatRelative(session.updatedAt, nowMs)}`;

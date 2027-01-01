@@ -201,7 +201,7 @@ export function SessionsView() {
           role="status"
           className="rounded-2xl border border-amber-300/20 bg-amber-400/[0.07] px-4 py-3 text-sm text-amber-100"
         >
-          Catalog metadata is temporarily unavailable — showing default track labels.
+          Catalog metadata is temporarily unavailable. Showing default track labels.
         </p>
       ) : null}
 

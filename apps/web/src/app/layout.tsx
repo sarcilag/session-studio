@@ -9,7 +9,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: {
-    default: 'Session Studio — Self-Service Workshop Scheduling Portal',
+    default: 'Session Studio: Self-Service Workshop Scheduling Portal',
     template: '%s · Session Studio',
   },
   description:

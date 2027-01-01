@@ -250,8 +250,8 @@ export default function OverviewPage() {
               {greeting}, {firstName}.
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-              Launch a workshop session in minutes — no ops ticket, no waiting. Create it, pick your
-              window, and open it to attendees.
+              Create a workshop session, pick its window, and publish it to attendees. No ops ticket
+              needed.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <Link href="/sessions/new" className={buttonStyles('primary', 'lg')}>
@@ -315,7 +315,7 @@ export default function OverviewPage() {
           role="status"
           className="rounded-2xl border border-amber-300/20 bg-amber-400/[0.07] px-4 py-3 text-sm text-amber-100"
         >
-          Track metadata is temporarily unavailable — showing default labels. Session data is live
+          Track metadata is temporarily unavailable. Showing default labels; session data is live
           and unaffected.
         </p>
       ) : null}
