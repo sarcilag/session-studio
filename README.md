@@ -36,6 +36,7 @@ This demo explores the self-service version of that workflow:
 ## What you can do
 
 - **Overview dashboard** — greeting, KPIs (live, scheduled, drafts, total), "Next up" hero card, live and upcoming lists, and a 14-day timeline that projects live + scheduled sessions.
+- **First-visit explainer** — a short About modal introduces the demo on the first visit; any click (or Esc) closes it, and the About button in the top bar reopens it anytime.
 - **Session manager** — filter by status tabs, track and debounced full-text search; URL-synced filters; opaque cursor pagination ("Load more").
 - **Three-step builder** — Basics → Capacity → Schedule & review, progressive disclosure, inline validation, capacity presets, and a live **attendee preview** sidebar. Drafts can be edited; scheduled/live sessions are locked with an explanation.
 - **Atomic create-with-intent** — "Save draft", "Schedule session" or "Publish now" are a single POST: either the whole intent succeeds or nothing is created (e.g., an overlapping schedule rolls back cleanly).
@@ -123,7 +124,7 @@ cp .env.example .env
 
 ```bash
 npm run dev            # start everything
-npm test               # API (45) + BFF (17) + web (29) tests
+npm test               # API (45) + BFF (17) + web (34) tests
 npm run typecheck      # tsc --noEmit in all workspaces
 npm run lint           # ESLint 9 flat config
 npm run format:check   # Prettier check
@@ -157,13 +158,13 @@ PORT=3100 npm run start:prod   # PowerShell: $env:PORT=3100; npm run start:prod
 
 ## Testing
 
-**91 tests across three layers — `npm test`:**
+**96 tests across three layers — `npm test`:**
 
 | Layer      | Count | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `apps/api` | 45    | Pure lifecycle rules (transitions, overlap intervals, editability) · Zod contract edge cases · HTTP integration through Supertest on a **real in-memory PostgreSQL**: validation 422s with all fields at once, 400/404/409 problems, cursor pagination, tenant isolation, idempotency replay/conflict, atomic create-with-intent rollback, reconciliation as time advances · `node-postgres` adapter over the PG wire protocol |
 | `apps/bff` | 17    | Aggregation in one dashboard call, catalog metadata composition, **catalog outage fallback + `meta.degraded`**, upstream 502 mapping, idempotency propagation, 409/422 forwarding, `404` for `/sessions/summary`, scheduling dark-launch 403                                                                                                                                                                                   |
-| `apps/web` | 29    | Shared formatting utilities, timeline projection math, API client problem parsing, badges, and the **3-step wizard rendered with Testing Library** (validation, track/capacity selection, draft/schedule payloads, dark-launch behaviour, server conflict banner)                                                                                                                                                              |
+| `apps/web` | 34    | Shared formatting utilities, timeline projection math, API client problem parsing, badges, the **3-step wizard** and the **first-visit About modal** rendered with Testing Library (validation, track/capacity selection, draft/schedule payloads, dark-launch behaviour, server conflict banner, click-anywhere dismiss + reopen)                                                                                             |
 
 The BFF tests boot the real domain API against an in-memory PGlite database and a catalog stub over local HTTP — no mocked business logic.
 

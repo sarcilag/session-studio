@@ -1,9 +1,10 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  Info,
   LayoutDashboard,
   Loader2,
   Megaphone,
@@ -15,8 +16,11 @@ import {
 import { buttonStyles, Button } from '@/components/ui/Button';
 import { cx } from '@/lib/cx';
 import { useApp } from '@/providers/AppProvider';
+import { AboutModal } from './AboutModal';
 import { Logo } from './Logo';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+
+const ABOUT_STORAGE_KEY = 'session-studio:about-seen';
 
 const NAV = [
   { href: '/', label: 'Overview', icon: LayoutDashboard, exact: true },
@@ -44,6 +48,24 @@ function BootScreen() {
 export function AppShell({ children }: { children: ReactNode }) {
   const { context, workspace, booting, error, reload } = useApp();
   const pathname = usePathname();
+  const [aboutOpen, setAboutOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(ABOUT_STORAGE_KEY) !== '1') setAboutOpen(true);
+    } catch {
+      setAboutOpen(true);
+    }
+  }, []);
+
+  const closeAbout = useCallback(() => {
+    setAboutOpen(false);
+    try {
+      window.localStorage.setItem(ABOUT_STORAGE_KEY, '1');
+    } catch {
+      // Storage unavailable (private mode): closing still works for this visit.
+    }
+  }, []);
 
   if (error) {
     return (
@@ -139,6 +161,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Logo compact />
               </div>
               <div className="ml-auto flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setAboutOpen(true)}
+                  aria-label="About this demo"
+                  title="About this demo"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-white/[0.03] px-3 text-sm font-medium text-muted transition-colors hover:border-line-strong hover:bg-white/[0.05] hover:text-ink"
+                >
+                  <Info aria-hidden="true" className="h-4 w-4" />
+                  <span className="hidden sm:inline">About</span>
+                </button>
                 <WorkspaceSwitcher />
                 <Link href="/sessions/new" className={buttonStyles('primary', 'md', 'h-10 px-3.5')}>
                   <Plus aria-hidden="true" className="h-4 w-4" />
@@ -184,6 +216,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </footer>
         </div>
       </div>
+      <AboutModal open={aboutOpen} onClose={closeAbout} />
     </div>
   );
 }
