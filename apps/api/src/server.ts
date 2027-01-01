@@ -25,7 +25,8 @@ async function main(): Promise<void> {
   logger.info({ dataDir, seeded }, 'Database ready');
 
   const app = createApiApp({ db, logger });
-  const server = app.listen(port, () => {
+  // Loopback only: this service is internal; only the web app is public (PORT).
+  const server = app.listen(port, '127.0.0.1', () => {
     logger.info({ port }, 'Domain API listening');
   });
 

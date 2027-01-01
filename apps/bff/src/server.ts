@@ -20,7 +20,8 @@ const app = createBffApp({
   logger,
 });
 
-const server = app.listen(config.port, () => {
+// Loopback only: the web app proxies /backend/* to this BFF; only web is public.
+const server = app.listen(config.port, '127.0.0.1', () => {
   logger.info(
     {
       port: config.port,

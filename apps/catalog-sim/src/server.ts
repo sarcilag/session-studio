@@ -10,7 +10,8 @@ const logger = pino({ level: process.env.LOG_LEVEL ?? 'info', name: 'catalog' })
 
 const app = createCatalogApp();
 
-const server = app.listen(port, () => {
+// Loopback only: internal service consumed by the BFF.
+const server = app.listen(port, '127.0.0.1', () => {
   logger.info({ port }, 'Catalog service listening');
 });
 

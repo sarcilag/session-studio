@@ -33,7 +33,7 @@ const childEnv = {
   API_BASE_URL: process.env.API_BASE_URL ?? `http://127.0.0.1:${ports.api}`,
   CATALOG_BASE_URL: process.env.CATALOG_BASE_URL ?? `http://127.0.0.1:${ports.catalog}`,
   // Baked into the Next.js build as the rewrite target; keep the default port.
-  BFF_URL: process.env.BFF_URL ?? `http://localhost:${ports.bff}`,
+  BFF_URL: process.env.BFF_URL ?? `http://127.0.0.1:${ports.bff}`,
 };
 // Only the web server should bind the platform-assigned public port.
 delete childEnv.PORT;

@@ -108,7 +108,7 @@ cp .env.example .env
 | ---------------------------------------- | --------------------------------- | ----------------------------------------------------------- |
 | `CATALOG_PORT` / `API_PORT` / `BFF_PORT` | `4003` / `4001` / `4002`          | Service ports                                               |
 | `API_BASE_URL` / `CATALOG_BASE_URL`      | `http://localhost:4001` / `:4003` | Internal service URLs used by the BFF                       |
-| `BFF_URL`                                | `http://localhost:4002`           | Target of the Next.js `/backend/*` rewrite                  |
+| `BFF_URL`                                | `http://127.0.0.1:4002`           | Target of the Next.js `/backend/*` rewrite                  |
 | `PGLITE_DATA_DIR`                        | `../../.data/pg`                  | Embedded PostgreSQL data directory (relative to `apps/api`) |
 | `FEATURE_SCHEDULING`                     | `true`                            | Set to `false` to simulate the scheduling dark launch       |
 | `LOG_LEVEL`                              | `info`                            | pino log level                                              |

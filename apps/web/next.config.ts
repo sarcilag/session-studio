@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next';
 
-const bffUrl = (process.env.BFF_URL ?? 'http://localhost:4002').replace(/\/+$/, '');
+// Use the loopback IPv4 address explicitly so the proxy never resolves `localhost` to ::1.
+const bffUrl = (process.env.BFF_URL ?? 'http://127.0.0.1:4002').replace(/\/+$/, '');
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@mcp/shared'],
