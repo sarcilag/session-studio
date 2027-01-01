@@ -255,6 +255,11 @@ export function createApiApp(options: CreateApiAppOptions): Express {
     res.json({ status: 'ok', service: 'api' });
   });
 
+  // Root liveness probe: hosting platforms may probe any listening port with HEAD/GET /.
+  app.get('/', (_req, res) => {
+    res.json({ status: 'ok', service: 'api' });
+  });
+
   app.get('/api/v1/campaigns/summary', async (req, res) => {
     const merchantId = requireMerchantId(req);
     const nowIso = now().toISOString();

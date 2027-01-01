@@ -35,6 +35,11 @@ export function createCatalogApp(): Express {
     res.json({ status: 'ok', service: 'catalog' });
   });
 
+  // Root liveness probe: hosting platforms may probe any listening port with HEAD/GET /.
+  app.get('/', (_req, res) => {
+    res.json({ status: 'ok', service: 'catalog' });
+  });
+
   app.get('/catalog/merchants', (_req, res) => {
     res.json({
       merchants: catalogMerchants.map((merchant) => ({

@@ -262,6 +262,11 @@ export function createBffApp(options: CreateBffAppOptions): Express {
     res.json({ status: 'ok', service: 'bff' });
   });
 
+  // Root liveness probe: hosting platforms may probe any listening port with HEAD/GET /.
+  app.get('/', (_req, res) => {
+    res.json({ status: 'ok', service: 'bff' });
+  });
+
   app.get('/api/v1/merchants', async (_req, res) => {
     try {
       const merchants = await catalog.getMerchants();
