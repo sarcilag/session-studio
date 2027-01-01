@@ -1,13 +1,21 @@
 /**
- * Backend host: runs the simulated catalog, the domain API and the BFF inside
- * ONE Node.js process (three Express apps on loopback ports). This keeps the
- * footprint small enough for a single free 512 MB web service while preserving
- * the exact same service boundaries and HTTP contracts used in development.
+ * Backend host: runs everything except the UI build inside ONE Node.js process.
+ *
+ * - Development (`npm run dev`): catalog (4003), domain API (4001) and BFF (4002)
+ *   listen on loopback; Next.js dev server (separate process) serves the UI.
+ * - Deployed (`SERVE_WEB=1`, `npm run start:prod`): the same process also serves
+ *   the static Next.js export (`apps/web/out`) on the public `PORT`, mounts the
+ *   BFF at `/backend`, and keeps catalog + API on loopback. That is ONE Node
+ *   process total, which keeps the demo inside a 512 MB free instance.
+ *
+ * The three Express apps and their HTTP contracts are identical in both modes.
  */
 import { mkdir } from 'node:fs/promises';
+import type { Server } from 'node:http';
 import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import dotenv from 'dotenv';
+import express from 'express';
 import pino from 'pino';
 import { createCatalogApp } from '../../catalog-sim/src/app';
 import { createApiApp } from '../../api/src/app';
@@ -25,6 +33,9 @@ const ports = {
 };
 const featureScheduling = process.env.FEATURE_SCHEDULING !== 'false';
 const dataDir = path.resolve(process.cwd(), process.env.PGLITE_DATA_DIR ?? '.data/pg');
+const serveWeb = process.env.SERVE_WEB === '1';
+const publicPort = Number(process.env.PORT ?? 3000);
+const webOutDir = path.resolve(process.cwd(), process.env.WEB_OUT_DIR ?? 'apps/web/out');
 
 const logger = pino({ level: process.env.LOG_LEVEL ?? 'info', name: 'backend' });
 const log = {
@@ -48,19 +59,34 @@ async function main(): Promise<void> {
     logger: log,
   });
 
-  const catalogServer = catalogApp.listen(ports.catalog, HOST);
-  const apiServer = apiApp.listen(ports.api, HOST);
-  const bffServer = bffApp.listen(ports.bff, HOST);
-  log.info(
-    { catalogPort: ports.catalog, apiPort: ports.api, bffPort: ports.bff, featureScheduling },
-    'Backend services listening (loopback only)',
-  );
+  const servers: Server[] = [];
+  servers.push(catalogApp.listen(ports.catalog, HOST));
+  servers.push(apiApp.listen(ports.api, HOST));
+
+  if (serveWeb) {
+    const webApp = express();
+    webApp.disable('x-powered-by');
+    webApp.use('/backend', bffApp);
+    webApp.use(express.static(webOutDir, { extensions: ['html'], maxAge: '1h' }));
+    webApp.use((_req, res) => {
+      res.status(404).sendFile(path.join(webOutDir, '404.html'));
+    });
+    servers.push(webApp.listen(publicPort, '0.0.0.0'));
+    log.info(
+      { publicPort, webOutDir, catalogPort: ports.catalog, apiPort: ports.api },
+      'Public web + /backend listening (catalog & API on loopback)',
+    );
+  } else {
+    servers.push(bffApp.listen(ports.bff, HOST));
+    log.info(
+      { catalogPort: ports.catalog, apiPort: ports.api, bffPort: ports.bff, featureScheduling },
+      'Backend services listening on loopback (dev mode)',
+    );
+  }
 
   const shutdown = (signal: string) => {
     log.info({ signal }, 'Shutting down backend host');
-    catalogServer.close();
-    apiServer.close();
-    bffServer.close();
+    for (const server of servers) server.close();
     void db.close().finally(() => process.exit(0));
   };
   process.on('SIGINT', () => shutdown('SIGINT'));

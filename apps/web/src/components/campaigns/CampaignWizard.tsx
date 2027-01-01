@@ -260,7 +260,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
         },
       };
       toast({ variant: 'success', ...successCopy[intent] });
-      router.push(`/campaigns/${created.id}`);
+      router.push(`/campaigns/detail?id=${created.id}`);
     } catch (caught) {
       handleSubmitError(caught);
     } finally {
@@ -290,7 +290,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
         title: 'Draft updated',
         description: `“${response.campaign.title}” has your latest changes.`,
       });
-      router.push(`/campaigns/${campaign.id}`);
+      router.push(`/campaigns/detail?id=${campaign.id}`);
     } catch (caught) {
       handleSubmitError(caught);
     } finally {
@@ -373,7 +373,7 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
     <div className="space-y-6 animate-rise">
       <div>
         <Link
-          href={mode === 'edit' && campaign ? `/campaigns/${campaign.id}` : '/campaigns'}
+          href={mode === 'edit' && campaign ? `/campaigns/detail?id=${campaign.id}` : '/campaigns'}
           className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-ink"
         >
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />
@@ -870,7 +870,11 @@ export function CampaignWizard({ mode, campaign }: CampaignWizardProps) {
                 </Button>
               ) : (
                 <Link
-                  href={mode === 'edit' && campaign ? `/campaigns/${campaign.id}` : '/campaigns'}
+                  href={
+                    mode === 'edit' && campaign
+                      ? `/campaigns/detail?id=${campaign.id}`
+                      : '/campaigns'
+                  }
                   className={buttonStyles('ghost', 'md')}
                 >
                   Cancel

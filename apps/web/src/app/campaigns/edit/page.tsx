@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, LockKeyhole } from 'lucide-react';
 import { STATUS_LABELS, type CampaignViewDetailResponse } from '@mcp/shared';
 import { CampaignWizard } from '@/components/campaigns/CampaignWizard';
@@ -12,9 +12,9 @@ import { ProblemBanner, Skeleton } from '@/components/ui/States';
 import { apiFetch, isAbortError, type ApiClientError } from '@/lib/api';
 import { useApp } from '@/providers/AppProvider';
 
-export default function EditCampaignPage() {
-  const params = useParams<{ id: string }>();
-  const id = Array.isArray(params?.id) ? params.id[0] : (params?.id ?? '');
+function EditCampaignContent() {
+  const searchParams = useSearchParams();
+  const id = searchParams.get('id') ?? '';
   const { merchantId } = useApp();
   const [detail, setDetail] = useState<CampaignViewDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,7 +104,7 @@ export default function EditCampaignPage() {
     return (
       <div className="space-y-5">
         <Link
-          href={`/campaigns/${campaign.id}`}
+          href={`/campaigns/detail?id=${campaign.id}`}
           className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-ink"
         >
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />
@@ -124,7 +124,7 @@ export default function EditCampaignPage() {
               : `${STATUS_LABELS[campaign.status]} campaigns are read-only. Create a new campaign to run another offer.`}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
-            <Link href={`/campaigns/${campaign.id}`} className={buttonStyles('primary')}>
+            <Link href={`/campaigns/detail?id=${campaign.id}`} className={buttonStyles('primary')}>
               Back to campaign
             </Link>
             <Button variant="secondary" onClick={() => void load()}>
@@ -137,4 +137,19 @@ export default function EditCampaignPage() {
   }
 
   return <CampaignWizard mode="edit" campaign={campaign} />;
+}
+
+export default function EditCampaignPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-6" aria-busy="true" aria-label="Loading campaign">
+          <Skeleton className="h-5 w-36 rounded-lg" />
+          <Skeleton className="h-64 w-full rounded-3xl" />
+        </div>
+      }
+    >
+      <EditCampaignContent />
+    </Suspense>
+  );
 }

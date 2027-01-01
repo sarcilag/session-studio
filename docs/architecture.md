@@ -188,6 +188,13 @@ This is a deliberate demo, not a production system. The shortest path to product
 4. Add real authorization (merchant roles: viewer/editor) and an audit log actor derived from the authenticated user.
 5. Add observability exporters (OpenTelemetry traces/metrics), rate limiting at the edge and automated backups.
 
-## 9. Deployment host (single process)
+## 9. Production deployment host (single process)
 
-For local development and single-service deploys, `apps/backend-host/src/server.ts` mounts the catalog, domain API and BFF Express apps on loopback ports (4003, 4001, 4002) inside **one Node process** while Next.js serves the public `PORT` and rewrites `/backend/*` to `http://127.0.0.1:4002`. The service boundaries, rules and HTTP contracts described above are unchanged; the host only reduces the memory footprint so the demo fits a free 512 MB Render instance (two Node processes instead of four). `scripts/build-backend.mjs` bundles the host with esbuild (third-party packages stay external) and `scripts/start-prod.mjs` launches the backend host plus `next start`.
+`npm run build` produces two artifacts: a static Next.js export (`apps/web/out`, with `trailingSlash: true`) and an esbuild-bundled backend host (`apps/backend-host/dist/server.mjs`). In production (`node scripts/start-prod.mjs`, used by `render.yaml`):
+
+- **One Node process** serves the static UI on the public `PORT` (`0.0.0.0`) and mounts the BFF Express app at `/backend`, so the browser keeps calling same-origin `/backend/api/v1/*`.
+- The catalog (4003) and domain API (4001) still run as separate Express apps on **loopback** inside the same process, and the BFF calls them over HTTP exactly as in development.
+- Embedded PostgreSQL (PGlite) lives on local disk; ephemeral-disk hosts reset to seeded demo data on each restart (expected).
+- Dynamic screens use query parameters (`/campaigns/detail/?id=<uuid>`, `/campaigns/edit/?id=<uuid>`) so the UI can be fully static-exported.
+
+Why: Render's free instance has 512 MB of RAM. The original topology (Next server + BFF + API + catalog as four Node processes with tsx) exceeded it and was OOM-killed. Keeping the identical service boundaries in a single bundled Node process brings the footprint to roughly 250-300 MB, which fits comfortably.

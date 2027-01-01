@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   CalendarClock,
@@ -158,9 +158,9 @@ function InfoRow({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-export default function CampaignDetailPage() {
-  const params = useParams<{ id: string }>();
-  const id = Array.isArray(params?.id) ? params.id[0] : (params?.id ?? '');
+function CampaignDetailContent() {
+  const searchParams = useSearchParams();
+  const id = searchParams.get('id') ?? '';
   const { merchantId, session: appSession } = useApp();
   const { toast } = useToast();
 
@@ -496,7 +496,7 @@ export default function CampaignDetailPage() {
                 return (
                   <Link
                     key={item.label}
-                    href={`/campaigns/${campaign.id}/edit`}
+                    href={`/campaigns/edit?id=${campaign.id}`}
                     className={buttonStyles(item.variant)}
                   >
                     <Icon aria-hidden="true" className="h-4 w-4" />
@@ -720,5 +720,13 @@ export default function CampaignDetailPage() {
         }
       />
     </div>
+  );
+}
+
+export default function CampaignDetailPage() {
+  return (
+    <Suspense fallback={<DetailSkeleton />}>
+      <CampaignDetailContent />
+    </Suspense>
   );
 }

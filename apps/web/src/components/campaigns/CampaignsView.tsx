@@ -326,7 +326,7 @@ export function CampaignsView() {
             return (
               <Link
                 key={campaign.id}
-                href={`/campaigns/${campaign.id}`}
+                href={`/campaigns/detail?id=${campaign.id}`}
                 className="glass-card group flex flex-col gap-4 rounded-2xl p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/40 sm:flex-row sm:items-center"
               >
                 <div

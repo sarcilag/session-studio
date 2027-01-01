@@ -131,7 +131,7 @@ describe('CampaignWizard', () => {
       discountValue: 20,
       intent: 'schedule',
     });
-    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/campaigns/cmp-1'));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/campaigns/detail?id=cmp-1'));
     expect(await screen.findByText('Campaign scheduled')).toBeInTheDocument();
   });
 

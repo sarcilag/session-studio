@@ -80,7 +80,7 @@ function LiveCard({ campaign, nowMs }: { campaign: CampaignView; nowMs: number }
   const remaining = daysLeft(campaign.endsAt, nowMs);
   return (
     <Link
-      href={`/campaigns/${campaign.id}`}
+      href={`/campaigns/detail?id=${campaign.id}`}
       className="group block rounded-2xl border border-line bg-white/[0.02] p-4 transition-all duration-200 hover:border-accent/40 hover:bg-white/[0.04]"
     >
       <div className="flex items-start justify-between gap-3">
@@ -116,7 +116,7 @@ function LiveCard({ campaign, nowMs }: { campaign: CampaignView; nowMs: number }
 function UpcomingRow({ campaign, nowMs }: { campaign: CampaignView; nowMs: number }) {
   return (
     <Link
-      href={`/campaigns/${campaign.id}`}
+      href={`/campaigns/detail?id=${campaign.id}`}
       className="group flex items-center gap-4 rounded-2xl border border-line bg-white/[0.02] p-3.5 transition-all duration-200 hover:border-amber-300/30 hover:bg-white/[0.04]"
     >
       <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border border-amber-300/20 bg-amber-400/10 text-amber-100">
